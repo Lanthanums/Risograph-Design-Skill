@@ -1,11 +1,6 @@
 """PPT-specific emphasis vocabulary."""
 from native_vectors import bounds
 
-ICON_BY_TYPE=dict(statistic='person',claim='chat',process_step='arrow',comparison='document',
-                  part_whole='box',timeline='calendar',definition='book',quote='chat',
-                  example='bulb',cta='flag',logistics='location',source='document')
-
-
 def title_rule(title, top, color):
     """One editable ink stroke directly below the measured title."""
     x = title['rect'][0]

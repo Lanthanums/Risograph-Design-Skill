@@ -9,6 +9,9 @@ from artifact_io import sha
 import deck_collage
 import deck_preview
 import evidence_metrics
+import deck_evidence_forms
+import evidence_forms
+import evidence_marks
 import evidence_style
 import poster_collage
 import poster_review
@@ -56,3 +59,31 @@ class VisualContracts(unittest.TestCase):
                 with Image.open(png.with_name(name)) as image:
                     self.assertEqual(image.size, (10, 12))
                     self.assertEqual(image.mode, "RGB")
+
+
+    def test_editable_mark_vocabulary_and_source_bindings(self):
+        self.assertIs(deck_evidence_forms.FORMS, evidence_forms.FORMS)
+        source = {"info_type": "comparison", "visual_data": {"unit": "people"}}
+        self.assertEqual(evidence_marks.visual_data(source)["icon"], "person")
+        self.assertNotIn("icon", source["visual_data"])
+        for engine in (deck_evidence_forms, evidence_forms):
+            plan = dict(objects=[], module_metrics=[], seed=1, ink_plan={"main": ["FF0000", "0000FF"]},
+                        scale_ladder={"body": 18}, canvas={"height": 800}, dialect="swiss",
+                        hero={"object_ids": []})
+
+            def put(oid, value, x, y, w, size, *args):
+                obj = dict(id=oid, kind="text", rect=[x, y, x+w, y+size], fit={"width": size})
+                plan["objects"].append(obj)
+                return obj
+
+            ctx = dict(plan=plan, put=put, rect=None, path=None, node=lambda *a: None, theme={})
+            stat = dict(id="m", level=2, visual="stat-tile", info_type="statistic",
+                        visual_data=dict(atom="n", value=3, label="Readers", unit="people"))
+            engine.render_module(0, stat, iter([5, 7, 720, 700]), ctx)
+            objects = plan["objects"]
+            self.assertEqual(objects[0]["data_label"], {"atom": "n", "value": 3, "unit": "people"})
+            self.assertEqual(plan["hero"]["object_ids"], [objects[0]["id"]])
+            self.assertEqual(len([o for o in objects if "-count-" in o["id"]]), 3)
+            self.assertFalse(plan["module_metrics"][0]["text_only"])
+            with self.assertRaisesRegex(ValueError, "stat-row supports"):
+                engine.render_module(1, dict(stat, visual="stat-row"), [0, 0, 500, 500], ctx)

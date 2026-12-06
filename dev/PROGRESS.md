@@ -142,3 +142,14 @@ chart checks matched the baseline. Twenty-six portable tests passed.
   Verified 76 release comparisons and 654 independent checks of scenes, seeded
   draws, legacy hierarchy, edges, image modes and review scaffolds. Added portable
   tests of layer order, margins, stroke weights and projected review sizes.
+
+## Editable form writers
+
+- Shared the form set, default icon map, statistic marks, pictograms, statistic
+  rows, labeled items, stamp and measured module records. Kept heading units,
+  tight collage sizes, poster figure overrides, label semantics and chart layout
+  in their route writers. The smaller writers have no cross-route imports.
+- 64 standard examples matched v5. Independent review found that a one-shot
+  rectangle iterator was consumed twice. Passed the already measured region,
+  added the iterator to tests and reran all 1,514 comparisons with no differences
+  including 1,037 expected error cases and their partial outputs.

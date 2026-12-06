@@ -4,9 +4,7 @@ import layout as lay
 from poster_primitives import bounds,planned_glyphs
 
 QUOTAS={'sparse':(4,7,3),'normal':(8,14,4),'rich':(12,20,5)}
-ICON_BY_TYPE=dict(statistic='person',claim='chat',process_step='arrow',comparison='document',
-                  part_whole='box',timeline='calendar',definition='book',quote='chat',
-                  example='bulb',cta='flag',logistics='location',source='document')
+
 
 def apply(plan,density='normal'):
     if density not in QUOTAS:raise ValueError('element_density must be sparse, normal or rich')

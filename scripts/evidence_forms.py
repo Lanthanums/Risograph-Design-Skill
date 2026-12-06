@@ -1,13 +1,12 @@
 """Shared native evidence forms: poster and deck use the same measured writer."""
 import math
 import typefit as tf
-from glyphs import glyph,circle
+from glyphs import circle
 from poster_primitives import bounds
 
-FORMS=('text','big-number','stat-tile','pictogram-row','bar-compare','bar-vertical','line-chart','stat-row','ring','stacked-bar',
-       'step-flow','before-after','versus','timeline','icon-bullet','pull-quote','stamp','ticket',
-       'takeaway-list','key-statement','contrast-pair','concept-stack','hub-spoke',
-       'definition-card','summary-box','keyword-band')
+import evidence_marks as marks
+from evidence_marks import FORMS
+
 
 def render_module(index,m,rect,context,band=1,col=0):
     """Render editable evidence in a supplied rect; return objects + measured height."""
@@ -17,8 +16,8 @@ def render_module(index,m,rect,context,band=1,col=0):
     theme=context['theme'];H=p['canvas']['height'];dialect=p['dialect']
     mid=m['id'];base=f'modules.{index}';start=len(objs);visual=m.get('visual','text')
     if visual not in FORMS:raise ValueError('Unsupported visual '+visual)
-    from auto_garnish import ICON_BY_TYPE
-    d=dict(m.get('visual_data',{}));d.setdefault('icon','person' if d.get('unit') in ('people','participants','participant','人') else ICON_BY_TYPE.get(m.get('info_type'),'document'));pad=context.get('pad',10);tx=rx+pad;tw=rw-2*pad;yy=ry+context.get('top',8)
+    d = marks.visual_data(m)
+    pad=context.get('pad',10);tx=rx+pad;tw=rw-2*pad;yy=ry+context.get('top',8)
     headline=m.get('headline','') if m.get('render_heading',True) else ''
     part_to_whole = visual in ('ring', 'stacked-bar')
     percent_labels = part_to_whole and d.get('unit') in ('%', '％')
@@ -50,47 +49,10 @@ def render_module(index,m,rect,context,band=1,col=0):
         # The print poster sets its own figures: fitted numeral, unit, label.
         yy=context['figure'](m,d,mid,base,tx,yy,tw,bool(context.get('lead')))
     elif visual in ('big-number','stat-tile'):
-        value=d.get('value','');label=d.get('label','')
-        if d.get('unit') and d['unit'] not in label:label+=' ('+d['unit']+')'
-        if not str(value) or not label:raise ValueError(mid+': statistic requires value + label')
-        wide=tw>500;label_width=tw*.46 if wide else tw
-        number=val('visual_data.value',value,tx,yy,label_width,body*context.get('stat_scale',4)*(1.25 if context.get('lead') else 1),True,'hero_stat')
-        number['stat_tile']=True
-        labelob=val('visual_data.label',label,tx,number['rect'][3]+3,label_width,body)
-        yy=labelob['rect'][3]+12
-        # A count uses exactly that many symbols; a percent uses a proportional
-        # ring. No invented pictogram scale or additional factual label.
-        raw=str(value).replace(',','')
-        countable=d.get('unit','') in ('people','participants','participant','samples','sample','users','user','visits','visit','tools','tool','人','件','份','次','个','本','台','册','套','只','辆','户') or (p.get('evidence',{}).get('legacy') and not d.get('unit'))
-        if wide and countable and raw.isdigit() and 1<=int(raw)<=40:
-            n=int(raw);cols=min(8,n);size=min(48,(tw*.49)/cols-6)
-            gx=tx+tw*.51;gy=number['rect'][1]
-            for j in range(n):
-                xx=gx+(j%cols)*(size+6);sy=gy+(j//cols)*(size+8)
-                objs.append(glyph(d.get('icon','person'),[xx,sy,xx+size,sy+size],ink['main'][0],mid+'-count-'+str(j),number['id']))
-            yy=max(yy,gy+math.ceil(n/cols)*(size+8)+10)
-        elif wide and (raw.endswith('%') or d.get('unit')=='%') and 0<=float(raw.rstrip('%'))<=100:
-            fraction=float(raw.rstrip('%'))/100;radius=72;cx=tx+tw*.76;sy=number['rect'][1]+radius
-            for j,(frac_start,frac_end) in enumerate(((0,fraction),(fraction,1))):
-                outer=[[cx+radius*math.cos(-math.pi/2+(frac_start+(frac_end-frac_start)*k/48)*math.tau),sy+radius*math.sin(-math.pi/2+(frac_start+(frac_end-frac_start)*k/48)*math.tau)] for k in range(49)]
-                inner=[[cx+radius*.62*math.cos(-math.pi/2+(frac_start+(frac_end-frac_start)*k/48)*math.tau),sy+radius*.62*math.sin(-math.pi/2+(frac_start+(frac_end-frac_start)*k/48)*math.tau)] for k in range(48,-1,-1)]
-                paths=[outer+inner]
-                objs.append(dict(id=mid+'-proportion-'+str(j),kind='path',rect=bounds(paths),paths=paths,closed=True,fill=ink['main'][j],role='data',rotation=0,anchor=number['id']))
-            yy=max(yy,sy+radius+12)
-        else:
-            size=28;gx=tx+tw-size;gy=number['rect'][1]+8
-            if number['fit']['width']+size+12<tw:
-                objs.append(glyph(d.get('icon','document'),[gx,gy,gx+size,gy+size],ink['main'][1],mid+'-glyph',number['id']))
-        p['hero']['object_ids'].append(number['id'])
+        yy = marks.statistic(p, mid, d, (tx, yy, tw), val,
+                             number_size=body*context.get('stat_scale',4)*(1.25 if context.get('lead') else 1))
     elif visual=='pictogram-row':
-        n=d.get('count');k=d.get('highlight',n)
-        if not isinstance(n,int) or not 1<=n<=100 or not isinstance(k,int) or not 0<=k<=n:raise ValueError(mid+': count 1..100 and highlight 0..count required')
-        cols=min(n,10);size=min((tw-10*(cols-1))/cols,55);pitch=size+10
-        for j in range(n):
-            gx=tx+(j%cols)*pitch;gy=yy+(j//cols)*(size+9)
-            objs.append(glyph(d.get('icon','person'),[gx,gy,gx+size,gy+size],ink['main'][0] if j<k else ink['main'][1],mid+'-icon-'+str(j),mid+'-heading'))
-        yy+=math.ceil(n/cols)*(size+9)+10
-        if d.get('label'):yy=val('visual_data.label',d['label'],tx,yy,tw)['rect'][3]+10
+        yy = marks.pictograms(p, mid, d, (tx, yy, tw), val)
     elif visual=='bar-compare':
         items=d.get('items',[]);peak=max((float(t['value']) for t in items),default=0)
         if peak<=0 or any(float(t['value'])<0 for t in items):raise ValueError(mid+': bars require nonnegative values and positive maximum')
@@ -149,13 +111,7 @@ def render_module(index,m,rect,context,band=1,col=0):
         if points:path(mid+'-line',[points],anchor=mid+'-heading')
         yy=max(o['rect'][3] for o in objs[start:])+14
     elif visual=='stat-row':
-        items=d.get('items',[])
-        if not 1<=len(items)<=4:raise ValueError(mid+': stat-row supports 1..4 points')
-        cell=tw/len(items)
-        for j,item in enumerate(items):
-            ob=val(f'visual_data.items.{j}.value',item['value'],tx+j*cell,yy,cell-12,body*3,True,'hero_stat')
-            val(f'visual_data.items.{j}.label',item['label'],tx+j*cell,ob['rect'][3]+8,cell-12,body)
-        yy=max(o['rect'][3] for o in objs[start:])+12
+        yy = marks.stat_row(p, mid, d, (tx, yy, tw), val, start)
     elif visual in ('ring','stacked-bar'):
         items=d.get('items',[]);total=100 if d.get('unit') in ('%','％') else float(d.get('total',sum(float(t['value']) for t in items)))
         if total<=0 or any(float(t['value'])<0 for t in items):raise ValueError(mid+': positive part-whole total required')
@@ -237,12 +193,7 @@ def render_module(index,m,rect,context,band=1,col=0):
         yy=max(o['rect'][3] for o in objs[start:])+10
         path(mid+'-divider',[[[tx+tw/2,divider_top],[tx+tw/2,yy]]],anchor=mid+'-heading')
     elif visual in ('icon-bullet','pull-quote','stamp'):
-        size=34
-        if visual=='icon-bullet':objs.append(glyph(d.get('icon','document'),[tx,yy,tx+size,yy+size],ink['main'][1],mid+'-glyph',mid+'-heading'))
-        if d.get('items'):
-            for j,item in enumerate(d['items']):
-                label=val(f'visual_data.items.{j}.label',item['label'],tx+45,yy,tw-45,body,True);yy=label['rect'][3]+8
-                if item.get('text'):yy=val(f'visual_data.items.{j}.text',item['text'],tx+45,yy,tw-45,body)['rect'][3]+10
+        yy = marks.labeled_items(p, mid, d, (tx, yy, tw), val, icon=visual=='icon-bullet')
     elif visual in ('takeaway-list','concept-stack','hub-spoke','keyword-band') and d.get('items'):
         for j,item in enumerate(d['items']):
             if visual=='takeaway-list':
@@ -271,18 +222,10 @@ def render_module(index,m,rect,context,band=1,col=0):
         p['content_roles'].append(dict(id=base+'.body',source=base+'.body',text=str(m['body']),role='argument'))
     if d.get('attribution'):yy=val('visual_data.attribution',d['attribution'],tx+quote_indent,yy,tw-quote_indent,context.get('detail_size',16))['rect'][3]+8
     if visual=='stamp':
-        displayed=[o for o in objs[start:] if o['kind']=='text']
-        if displayed:
-            right=min(tx+tw,max(o['rect'][0]+o['fit']['width'] for o in displayed)+8)
-            top=displayed[0]['rect'][1]-5;bottom=max(o['rect'][3] for o in displayed)+5
-            path(mid+'-stamp',[[[tx-6,top],[right,top],[right,bottom],[tx-6,bottom],[tx-6,top]]],ink['main'][0],role='structure',anchor=displayed[0]['id'])
+        marks.stamp(p, mid, tx, tw, start, path)
     members=objs[start:]
     bottom=max((o['rect'][3] for o in members),default=ry)
-    if bottom>ry+rh+1:raise ValueError(f'{mid}: needs {bottom-ry:.1f}pt; allocated {rh:.1f}pt. Increase module weight or choose fewer columns; preserve copy.')
-    node(mid,members,[rx,ry,rx+rw,ry+rh],band,col)
-    from source_profile import TEXT_FORMS
-    p['module_metrics'].append(dict(id=mid,level=m.get('level'),visual=visual,rect=[rx,ry,rx+rw,ry+rh],
-                                    text_only=visual in TEXT_FORMS,weight=m.get('weight',1),group=m.get('group')))
+    marks.record_module(p, m, visual, (rx, ry, rw, rh), members, bottom, node, band, col)
     from evidence_style import apply as apply_style
     apply_style(p,start,m,[rx,ry,rx+rw,ry+rh],bottom)
     return dict(objects=objs[start:],height=bottom-ry)
