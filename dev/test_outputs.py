@@ -51,8 +51,11 @@ class OutputTests(unittest.TestCase):
             (self.out / name).write_bytes(b"image")
         owned = {name: sha(self.out / name) for name in ("draft.png", "wireframe.png")}
         write_json(self.out / "run-manifest.json", {"artifact_hashes": owned, "status": "PLANNED"})
-        input_cache.store(cache, self.out, {"options": {"plan_only": True}})
-        self.assertEqual(input_cache.restore(cache, target)["cache"], "INPUT_HIT")
+        payload = {"options": {"plan_only": True}}
+        input_cache.store(cache, self.out, payload)
+        self.assertIsNone(input_cache.restore(cache, target, expected_payload={"options": {}}))
+        self.assertFalse(target.exists())
+        self.assertEqual(input_cache.restore(cache, target, expected_payload=payload)["cache"], "INPUT_HIT")
         self.assertEqual({p.name for p in target.iterdir()},
                          {*owned, "run.json", "timings.json", "summary.json", "run-manifest.json"})
         (cache / "draft.png").write_bytes(b"corrupt")

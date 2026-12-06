@@ -157,12 +157,14 @@ def key(inputs, options):
     return directory, payload
 
 
-def restore(directory, out):
+def restore(directory, out, *, expected_payload=None):
     start = time.perf_counter()
     directory = Path(directory)
     out = Path(out).resolve()
     try:
         record = json.loads((directory / "cache.json").read_text(encoding="utf-8"))
+        if expected_payload is not None and record.get("payload") != expected_payload:
+            return None
         files = record["files"]
         if not isinstance(files, dict) or not REPORTS <= files.keys():
             return None

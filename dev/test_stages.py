@@ -63,3 +63,29 @@ assert sys.excepthook is hook
             self.assertIn("status: FAILED", result.stdout)
             self.assertIn("例", result.stdout)
             self.assertNotIn("UnicodeEncodeError", result.stderr)
+
+    def test_renderer_profile_is_invocation_local(self):
+        import render
+        with TemporaryDirectory() as root, patch.dict(os.environ, RISO_RENDER_PROFILE="old"):
+            profile = str(Path(root) / "profile")
+            batch = Path(root) / "batch.json"
+            batch.write_text("[]")
+            with patch.dict(os.environ, RISO_DESIGN_STATE_DIR=root), patch.object(render, "batch_render", return_value=[]) as call:
+                with patch("builtins.print"):
+                    self.assertEqual(render.main(["--profile", profile, "--batch", str(batch)]), 0)
+                self.assertEqual(os.environ["RISO_RENDER_PROFILE"], "old")
+                self.assertEqual(call.call_args.kwargs["profile"], profile)
+                self.assertEqual(render.prepare_profile(profile), Path(profile).resolve())
+
+    def test_kit_receives_profile_in_both_child_processes(self):
+        import render
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, RISO_RENDER_PROFILE="parent"):
+            route = ("kit", "node", "cli.js")
+            with patch("subprocess.run") as call:
+                call.return_value = subprocess.CompletedProcess([], 0, "{}", "")
+                pdf, _ = render.to_pdf(route, "deck.pptx", tmp, profile="child")
+                render.render_pdf(route, pdf, tmp, 110, profile="child")
+            self.assertEqual([c.args[0][2] for c in call.call_args_list], ["convert", "render"])
+            for c in call.call_args_list:
+                self.assertEqual(c.kwargs["env"]["RISO_RENDER_PROFILE"], os.path.abspath("child"))
+            self.assertEqual(os.environ["RISO_RENDER_PROFILE"], "parent")

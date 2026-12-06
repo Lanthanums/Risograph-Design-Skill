@@ -32,7 +32,6 @@ if __name__ == "__main__":
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 from state_paths import state_path, read_json, write_json
-REGISTRY = str(state_path("render.json"))
 from canvas import DECK_CANVAS
 PAGE_W, PAGE_H = DECK_CANVAS.width, DECK_CANVAS.height
 
@@ -45,8 +44,9 @@ def save_registry(d):
     return write_json('render.json',d)
 
 
-def run(cmd, check=True):
-    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+def run(cmd, check=True, *, profile=None):
+    env = dict(os.environ, RISO_RENDER_PROFILE=os.path.abspath(profile)) if profile else None
+    p = subprocess.run(cmd, env=env, capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=180)
     if check and p.returncode != 0:
         raise RuntimeError(f"{' '.join(str(c) for c in cmd[:3])}... failed "
@@ -182,7 +182,7 @@ def pick_route(args):
     return None
 
 
-def to_pdf(route, deck, outdir):
+def to_pdf(route, deck, outdir, *, profile=None):
     kind = route[0]
     os.makedirs(outdir, exist_ok=True)
     if kind == "kit":
@@ -190,7 +190,7 @@ def to_pdf(route, deck, outdir):
         pdf = os.path.join(outdir, os.path.splitext(os.path.basename(deck))[0] + ".pdf")
         if os.path.exists(pdf):
             os.remove(pdf)
-        p = run([node, cli, "convert", "--input", deck, "--output", pdf])
+        p = run([node, cli, "convert", "--input", deck, "--output", pdf], profile=profile)
         info = {}
         try:
             info = json.loads(p.stdout.strip().splitlines()[-1])
@@ -199,9 +199,9 @@ def to_pdf(route, deck, outdir):
         return pdf, info
     soffice = route[1]
     from pathlib import Path
-    profile=prepare_profile()
-    with profile_lock(profile):
-        run([soffice, '-env:UserInstallation='+profile.as_uri(),*START_FLAGS, "--convert-to", "pdf", "--outdir", outdir, os.path.abspath(deck)])
+    selected = prepare_profile(profile)
+    with profile_lock(selected):
+        run([soffice, '-env:UserInstallation='+selected.as_uri(),*START_FLAGS, "--convert-to", "pdf", "--outdir", outdir, os.path.abspath(deck)], profile=profile)
     pdf = os.path.join(outdir, os.path.splitext(os.path.basename(deck))[0] + ".pdf")
     if not os.path.exists(pdf):
         raise RuntimeError("soffice did not produce a PDF")
@@ -209,9 +209,9 @@ def to_pdf(route, deck, outdir):
 
 START_FLAGS=['--headless','--norestore','--nolockcheck','--nologo','--nodefault','--nofirststartwizard']
 
-def prepare_profile():
+def prepare_profile(requested=None):
     from pathlib import Path
-    profile=Path(os.environ.get('RISO_RENDER_PROFILE',str(state_path('lo-profile')))).resolve()
+    profile = Path(requested or os.environ.get('RISO_RENDER_PROFILE') or state_path('lo-profile')).resolve()
     user=profile/'user';user.mkdir(parents=True,exist_ok=True)
     config=user/'registrymodifications.xcu'
     if not config.exists():
@@ -232,7 +232,7 @@ def profile_lock(profile):
         os.write(fd,str(os.getpid()).encode());os.close(fd);yield
     finally:lock.unlink(missing_ok=True)
 
-def batch_render(rows,dpi=110):
+def batch_render(rows, dpi=110, *, profile=None):
     """One soffice process for independent PPTX inputs, including equal basenames."""
     from pathlib import Path
     rows=[dict(deck=str(Path(r['deck']).resolve()),out=str(Path(r['out']).resolve())) for r in rows]
@@ -244,14 +244,14 @@ def batch_render(rows,dpi=110):
         inputs=work/'inputs';pdfdir=work/'pdf';inputs.mkdir();pdfdir.mkdir();aliases=[]
         for i,row in enumerate(rows):
             alias=inputs/f'item-{i:04d}.pptx';shutil.copy2(row['deck'],alias);aliases.append(alias)
-        profile=prepare_profile()
-        with profile_lock(profile):run([soffice,'-env:UserInstallation='+profile.as_uri(),*START_FLAGS,'--convert-to','pdf','--outdir',str(pdfdir),*map(str,aliases)])
+        selected = prepare_profile(profile)
+        with profile_lock(selected):run([soffice,'-env:UserInstallation='+selected.as_uri(),*START_FLAGS,'--convert-to','pdf','--outdir',str(pdfdir),*map(str,aliases)], profile=profile)
         route=pick_route(argparse.Namespace(system=True,kit=None,node=None,autodiscover=False));results=[]
         if route[0]=='soffice+png':raise RuntimeError('batch needs PDF raster backend')
         for row,alias in zip(rows,aliases):
             pdf=pdfdir/(alias.stem+'.pdf')
             if not pdf.is_file() or pdf.read_bytes()[:5]!=b'%PDF-':raise RuntimeError('batch PDF missing/invalid: '+str(pdf))
-            stage=work/(alias.stem+'-png');render_pdf(route,str(pdf),str(stage),dpi)
+            stage=work/(alias.stem+'-png');render_pdf(route,str(pdf),str(stage),dpi,profile=profile)
             pngs=sorted(stage.glob('page-*.png'))
             from PIL import Image
             for png in pngs:
@@ -272,7 +272,7 @@ def batch_render(rows,dpi=110):
     finally:shutil.rmtree(work,ignore_errors=True)
 
 
-def render_pdf(route, pdf, outdir, dpi, pages=None):
+def render_pdf(route, pdf, outdir, dpi, pages=None, *, profile=None):
     kind = route[0]
     if kind != "kit":
         os.makedirs(outdir, exist_ok=True)
@@ -284,7 +284,7 @@ def render_pdf(route, pdf, outdir, dpi, pages=None):
                "--dpi", str(dpi)]
         if pages:
             cmd += ["--pages", pages]
-        p = run(cmd)
+        p = run(cmd, profile=profile)
         try:
             return json.loads(p.stdout.strip().splitlines()[-1])
         except Exception:
@@ -299,7 +299,7 @@ def render_pdf(route, pdf, outdir, dpi, pages=None):
     if kind == "soffice+pdftoppm":
         pop = route[2]
         cmd = [pop, "-png", "-r", str(dpi), pdf, os.path.join(outdir, "page")]
-        run(cmd)
+        run(cmd, profile=profile)
         for path in glob.glob(os.path.join(outdir,'page-*.png')):
             number=int(os.path.splitext(os.path.basename(path))[0].split('-')[-1])
             destination=os.path.join(outdir,f'page-{number:04d}.png')
@@ -310,7 +310,7 @@ def render_pdf(route, pdf, outdir, dpi, pages=None):
     raise RuntimeError("no rasteriser")
 
 
-def render_direct_png(route,deck,outdir,dpi):
+def render_direct_png(route, deck, outdir, dpi, *, profile=None):
     """No extra raster dependency. Supported only after real output-size verification."""
     from pathlib import Path
     from pptx import Presentation
@@ -320,8 +320,8 @@ def render_direct_png(route,deck,outdir,dpi):
     width=round(prs.slide_width.pt*dpi/72);height=round(prs.slide_height.pt*dpi/72)
     options=json.dumps(dict(PixelWidth=dict(type='long',value=width),PixelHeight=dict(type='long',value=height)))
     target=Path(outdir);target.mkdir(parents=True,exist_ok=True)
-    profile=prepare_profile()
-    with profile_lock(profile):run([route[1],'-env:UserInstallation='+profile.as_uri(),*START_FLAGS,'--convert-to','png:impress_png_Export:'+options,'--outdir',str(target),str(Path(deck).resolve())])
+    selected = prepare_profile(profile)
+    with profile_lock(selected):run([route[1],'-env:UserInstallation='+selected.as_uri(),*START_FLAGS,'--convert-to','png:impress_png_Export:'+options,'--outdir',str(target),str(Path(deck).resolve())], profile=profile)
     raw=target/(Path(deck).stem+'.png')
     if not raw.exists():raise RuntimeError('Installed LibreOffice did not support direct PNG export; install a PDF raster backend')
     with Image.open(raw) as im:
@@ -356,9 +356,9 @@ def calibrate(args):
         print("no renderer available")
         return 1
     print(f"route: {route[0]}")
-    pdf, _ = to_pdf(route, probe, os.path.join(tmp, "pdf"))
+    pdf, _ = to_pdf(route, probe, os.path.join(tmp, "pdf"), profile=getattr(args, "profile", None))
     out = os.path.join(tmp, "png")
-    render_pdf(route, pdf, out, args.dpi)
+    render_pdf(route, pdf, out, args.dpi, profile=getattr(args, "profile", None))
     png = sorted(glob.glob(os.path.join(out, "page-*.png")))
     if not png:
         print("no image produced")
@@ -409,11 +409,10 @@ def main(argv=None):
     ap.add_argument("--register", metavar="CLI_JS",
                     help="remember a kit location for future runs")
     args = ap.parse_args(argv)
-    if args.profile:os.environ['RISO_RENDER_PROFILE']=os.path.abspath(args.profile)
     if args.batch:
         from pathlib import Path
         state_path('render-work').mkdir(parents=True,exist_ok=True)
-        result=batch_render(json.loads(Path(args.batch).read_text(encoding='utf-8-sig')),args.dpi);print(json.dumps(dict(decks=len(result),dpi=args.dpi)));return 0
+        result=batch_render(json.loads(Path(args.batch).read_text(encoding='utf-8-sig')),args.dpi,profile=args.profile);print(json.dumps(dict(decks=len(result),dpi=args.dpi)));return 0
     if args.system and (args.kit or args.autodiscover):ap.error('--system is exclusive with --kit and --autodiscover')
 
     if args.register:
@@ -421,8 +420,8 @@ def main(argv=None):
             print(f"not found: {args.register}")
             return 2
         node = args.node or find_node()
-        save_registry({"kit": os.path.abspath(args.register), "node": node})
-        print(f"registered kit: {args.register}\nnode: {node}\n-> {REGISTRY}")
+        registry = save_registry({"kit": os.path.abspath(args.register), "node": node})
+        print(f"registered kit: {args.register}\nnode: {node}\n-> {registry}")
         return 0
     if args.describe:
         return describe(args)
@@ -470,14 +469,14 @@ def main(argv=None):
         try:single=len(Presentation(args.deck).slides)==1
         except Exception:single=False
         if route[0].startswith('soffice') and not args.keep_pdf and not args.pages and single:
-            try:info=render_direct_png(route,args.deck,stage,args.dpi);direct=True
+            try:info=render_direct_png(route,args.deck,stage,args.dpi,profile=args.profile);direct=True
             except (ValueError,RuntimeError):
                 # Dimension verification is mandatory. A renderer that crops or
                 # ignores PNG export options falls back to the PDF route.
                 pass
         if not direct:
-            pdf,conv=to_pdf(route,args.deck,os.path.join(work,'pdf'))
-            info=render_direct_png(route,args.deck,stage,args.dpi) if route[0]=='soffice+png' else render_pdf(route,pdf,stage,args.dpi,args.pages)
+            pdf,conv=to_pdf(route,args.deck,os.path.join(work,'pdf'),profile=args.profile)
+            info=render_direct_png(route,args.deck,stage,args.dpi,profile=args.profile) if route[0]=='soffice+png' else render_pdf(route,pdf,stage,args.dpi,args.pages,profile=args.profile)
         from pathlib import Path
         pngs=sorted(Path(stage).glob('page-*.png'))
         if not pngs:raise RuntimeError('Renderer produced no page PNGs')

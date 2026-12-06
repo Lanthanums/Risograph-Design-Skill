@@ -126,7 +126,7 @@ def cached_run(args):
     try:
         cache,payload=key(inputs,options)
         if args.mode!='audit':
-            result=restore(cache,args.out)
+            result=restore(cache, args.out, expected_payload=payload)
             if result:return result
         if args.plan:
             from content_plan import to_spec

@@ -43,7 +43,10 @@ def run(args):
             authored = json.loads(Path(args.outline).read_text(encoding='utf-8-sig'))
             expanded = timed('outline', lambda: expand(authored))
             status['advice'] = advice(authored)[:5]
-            args.plan = str(out/'content-plan.json'); save(expanded, args.plan); require_storyboard = True
+            args.plan = str(out/'content-plan.json')
+            save(expanded, args.plan)
+            execution.record('content-plan.md')
+            require_storyboard = True
         if args.plan:
             plan=json.loads(Path(args.plan).read_text(encoding='utf-8-sig'))
             if plan.get('target')!='deck':raise ValueError('deck_run requires target=deck')
@@ -143,7 +146,7 @@ def main():
         input_failure(a.out, "input", exc, started, dict(mode=a.mode, draft=a.draft))
         print(f"status: FAILED\nerror: {exc}")
         return 1
-    status=restore(cache,a.out) if a.mode!='audit' else None
+    status=restore(cache, a.out, expected_payload=payload) if a.mode!='audit' else None
     if status is None:
         status=run(a)
         if status['status']!='FAILED':store(cache,a.out,payload)

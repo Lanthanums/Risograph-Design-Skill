@@ -168,3 +168,14 @@ chart checks matched the baseline. Twenty-six portable tests passed.
   real identity generation in tests, verified all ten v5 cache records with
   their original keys and exercised deck/poster hit, restore and DPI invalidation.
   Normal keys change with code. Typography and native XML matched under UTF-8.
+
+## Runner identity and process isolation
+
+- Both runners check the stored payload before copying cached output. A cache
+  moved under a different request key was previously accepted. Deck outlines
+  now bind the generated content-plan.md in their output manifest too.
+- Pass profile options to conversion, batch and rasterization without changing
+  the host environment. Review caught missing kit child environment propagation.
+  Confirmed both steps with Node and a recording kit stub plus a real system
+  conversion. Four real draft pairs restored correctly. Misplaced entries made
+  no output. Tests cover both subprocess and in-process state.
