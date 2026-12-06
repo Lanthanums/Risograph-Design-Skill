@@ -8,8 +8,7 @@ import shutil
 import uuid
 
 
-def sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+from artifact_io import sha
 
 
 def write(path, value):

@@ -1,9 +1,14 @@
 """One command: source plan -> editable deck -> geometry -> render -> QA -> manifest."""
-import argparse,contextlib,hashlib,importlib,io,json,os,shutil,subprocess,sys,time
+import argparse
+import json
+import shutil
+import time
 from pathlib import Path
 
-def write(path,obj):Path(path).write_text(json.dumps(obj,ensure_ascii=False,indent=2),encoding='utf-8')
-def sha(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+from artifact_io import sha, write_json as write
+from run_stages import Stages
+from runtime import prepare
+
 
 def render_options(args):
     if getattr(args,'kit',None):options=['--kit',args.kit]
@@ -25,25 +30,10 @@ def draft_slide(slide, width):
     return image
 
 def run(args):
-    start=time.perf_counter();out=Path(args.out).resolve();out.mkdir(parents=True,exist_ok=True);timings={};stages={};status=dict(status='STARTED',render='NOT_REQUESTED',visual_review='AWAITING_INSPECTION');spec={}
-    def timed(name,fn):
-        t=time.perf_counter()
-        try:result=fn();stages[name]=dict(exit_code=0);return result
-        except Exception:stages[name]=dict(exit_code=1);raise
-        finally:timings[name]=round(time.perf_counter()-t,4)
-    def command(name,argv):
-        def execute():
-            buf=io.StringIO();old=sys.argv
-            try:
-                sys.argv=[name,*map(str,argv)]
-                with contextlib.redirect_stdout(buf),contextlib.redirect_stderr(buf):rc=importlib.import_module(name.split('-')[0]).main()
-            finally:sys.argv=old
-            (out/(name+'.log')).write_text(buf.getvalue(),encoding='utf-8')
-            if rc:
-                # Report the failures, not the passing checks around them.
-                failed=[line.strip() for line in buf.getvalue().splitlines() if '[FAIL]' in line]
-                raise ValueError(name+' failed ('+name+'.log has the full report):\n'+('\n'.join(failed[:12]) if failed else buf.getvalue()[-900:]))
-        timed(name,execute)
+    start=time.perf_counter();out=Path(args.out).resolve();out.mkdir(parents=True,exist_ok=True);status=dict(status='STARTED',render='NOT_REQUESTED',visual_review='AWAITING_INSPECTION');spec={}
+    execution = Stages(out, artifact="deck")
+    timed, command = execution.timed, execution.command
+    timings, stages = execution.timings, execution.results
     try:
         from deck_content_plan import compile_plan,gate,text
         require_storyboard = getattr(args, 'require_storyboard', False)
@@ -143,4 +133,6 @@ def main():
     print('next: '+status['next'])
     print('evidence: '+str(Path(a.out).resolve()));return int(status['status']=='FAILED')
 
-if __name__=='__main__':raise SystemExit(main())
+if __name__ == "__main__":
+    prepare()
+    raise SystemExit(main())

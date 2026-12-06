@@ -2,8 +2,8 @@
 import hashlib,json,os,platform,shutil,sys,tempfile,time
 from pathlib import Path
 
-def sha(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-def dump(path,value):Path(path).write_text(json.dumps(value,ensure_ascii=False,indent=2),encoding='utf-8')
+from artifact_io import sha, write_json as dump
+
 
 def output_files(out,artifact='poster',rendered=False,*,storyboard=False):
     """Explicit generated-file inventory; never cache unrelated user files."""

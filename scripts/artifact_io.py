@@ -1,6 +1,7 @@
 """Artifact-local output/sidecars and spec-relative source paths."""
 import sys
 sys.dont_write_bytecode = True
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -8,6 +9,14 @@ import zipfile
 import io
 import os
 import uuid
+
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def write_json(path, value):
+    Path(path).write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def input_path(raw, base_dir=None, role='asset', directory=False):

@@ -73,3 +73,13 @@ rules. Removed the CLI's second-copy repair. No cycle exemptions remain. Shared
 upward edges are restricted to the two validators. All 74 seeded element images and
 72 route/dialect combinations matched v5.0. Independent checks matched import order,
 five CLI queries and a rendered group C sheet. Twelve tests passed.
+
+## Stage execution
+
+run_stages.Stages owns timing, command execution, logging and failure summaries.
+QA, layout and rendering now accept explicit argv. Direct commands install their
+UTF-8/error boundary once, imports leave the host exception hook alone. The poster
+renderer still uses its 300-second subprocess. File hashes and indented JSON writes
+share artifact_io. Independent review caught a cp1252 console regression and both
+runners now initialize their own streams. A five-page legacy draft under a Unicode
+path, saved-deck layout check, saved-poster QA and 16 tests passed.

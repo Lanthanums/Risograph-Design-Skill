@@ -12,7 +12,8 @@ import random
 import sys
 sys.dont_write_bytecode=True
 from runtime import prepare
-prepare()
+if __name__ == "__main__":
+    prepare()
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 
 from canvas import poster_canvas, POSTER_PRESETS

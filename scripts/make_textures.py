@@ -41,7 +41,8 @@ import random
 import sys
 sys.dont_write_bytecode = True
 from runtime import prepare
-prepare()
+if __name__ == "__main__":
+    prepare()
 from canvas import DECK_CANVAS
 
 import numpy as np

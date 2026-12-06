@@ -19,7 +19,8 @@ import sys
 import os
 sys.dont_write_bytecode = True
 from runtime import prepare
-prepare()
+if __name__ == "__main__":
+    prepare()
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -563,7 +564,7 @@ def _word_spans(shape):
     return spans
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description="riso-slides layout checker")
     ap.add_argument("--deck", required=True)
     ap.add_argument("--json", help="write the full report here")
@@ -573,7 +574,7 @@ def main():
     ap.add_argument("--artifact", choices=("deck", "poster"))
     ap.add_argument("--deck-level", action="store_true",
                     help="deck rhythm is included by default for deck artifacts")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     # a deck built by build_deck carries style.json beside it: dialects,
     # archetypes and the density level — read it instead of guessing

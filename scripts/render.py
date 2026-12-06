@@ -27,7 +27,8 @@ import uuid
 import hashlib
 sys.dont_write_bytecode = True
 from runtime import prepare
-prepare()
+if __name__ == "__main__":
+    prepare()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 from state_paths import state_path, read_json, write_json
@@ -388,7 +389,7 @@ def calibrate(args):
     return 0 if ok else 1
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description="riso-slides renderer")
     ap.add_argument("--deck")
     ap.add_argument('--batch',help='JSON list of {deck,out}; one system LibreOffice invocation')
@@ -407,7 +408,7 @@ def main():
     ap.add_argument("--calibrate", action="store_true")
     ap.add_argument("--register", metavar="CLI_JS",
                     help="remember a kit location for future runs")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     if args.profile:os.environ['RISO_RENDER_PROFILE']=os.path.abspath(args.profile)
     if args.batch:
         from pathlib import Path

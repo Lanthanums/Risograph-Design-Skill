@@ -1,41 +1,27 @@
 """One bounded poster workflow. Detailed evidence in files; <=40 summary lines."""
-import argparse,contextlib,hashlib,io,json,os,platform,shutil,subprocess,sys,time,importlib
+import argparse
+import json
+import platform
+import shutil
+import subprocess
+import sys
+import time
 from pathlib import Path
 from importlib.metadata import version
 
-def sha(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-def write(path,obj):Path(path).write_text(json.dumps(obj,ensure_ascii=False,indent=2),encoding='utf-8')
+from artifact_io import sha, write_json as write
+from run_stages import Stages
+from runtime import prepare
+
+
 def run(spec,out,render=False,mode='fast',autofit=True,verbose=False,plan_only=False,content_plan=None,skip_plan=False,element_density=None,render_options=None,draft_only=False):
     from build_poster import normalize
     from poster_flow import make_plan,preflight,CapacityError
     from poster_preview import wireframe,contact
-    out=Path(out).resolve();out.mkdir(parents=True,exist_ok=True);start=time.perf_counter();timings={};stages={};p={};s={};renderer_info={'status':'NOT_INVOKED'};status={'status':'STARTED','render':'NOT_REQUESTED','visual_review':'AWAITING_INSPECTION'}
-    def timed(name,fn):
-        begin=time.perf_counter()
-        try:
-            result=fn();stages[name]={'exit_code':getattr(result,'returncode',0)};return result
-        except Exception:
-            stages[name]={'exit_code':1};raise
-        finally:timings[name]=round(time.perf_counter()-begin,4)
-    def command(name,args):
-        def execute():
-            module=name.split('-')[0]
-            if module=='render':return subprocess.run([sys.executable,str(Path(__file__).with_name('render.py')),*map(str,args)],capture_output=True,text=True,encoding='utf-8',timeout=300)
-            # Same CLI validators, same flags, no extra Python process/imports.
-            saved=sys.argv;stdout=io.StringIO();stderr=io.StringIO()
-            try:
-                sys.argv=[module,*map(str,args)]
-                with contextlib.redirect_stdout(stdout),contextlib.redirect_stderr(stderr):rc=importlib.import_module(module).main()
-                return subprocess.CompletedProcess(sys.argv,rc,stdout.getvalue(),stderr.getvalue())
-            finally:sys.argv=saved
-        result=timed(name,execute)
-        log=(result.stdout or '')+(result.stderr or '');(out/(name+'.log')).write_text(log,encoding='utf-8')
-        if verbose:print(log)
-        if result.returncode:
-            # Only the failing checks; the full log stays in its file.
-            failed=[line.strip() for line in log.splitlines() if '[FAIL]' in line] or log.strip().splitlines()[-12:]
-            raise RuntimeError(f'{name} failed ({result.returncode}): '+' | '.join(failed))
-        return result
+    out=Path(out).resolve();out.mkdir(parents=True,exist_ok=True);start=time.perf_counter();p={};s={};renderer_info={'status':'NOT_INVOKED'};status={'status':'STARTED','render':'NOT_REQUESTED','visual_review':'AWAITING_INSPECTION'}
+    execution = Stages(out, artifact="poster", verbose=verbose)
+    timed, command = execution.timed, execution.command
+    timings, stages = execution.timings, execution.results
     environment=dict(python=sys.version.split()[0],platform=platform.platform(),packages={k:version(k) for k in ('python-pptx','Pillow','numpy')},sample_count=1,mode=mode,cold_warm='process cold; OS/font/LibreOffice cache state not controlled')
     try:
         path=Path(spec).resolve();raw=json.loads(path.read_text(encoding='utf-8-sig'))
@@ -264,4 +250,6 @@ def main():
     if 'next' in result:print('next: '+str(result['next']))
     if not lean or a.verbose:print('evidence: '+str(Path(a.out).resolve()))
     return 1 if result['status'] in ('FAILED','CAPACITY_FAILED') else 0
-if __name__=='__main__':sys.exit(main())
+if __name__ == "__main__":
+    prepare()
+    raise SystemExit(main())

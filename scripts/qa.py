@@ -22,7 +22,8 @@ import re
 import sys
 sys.dont_write_bytecode = True
 from runtime import prepare
-prepare()
+if __name__ == "__main__":
+    prepare()
 
 import numpy as np
 from PIL import Image
@@ -740,7 +741,7 @@ def preview_problem(deck, directory):
     return None
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description="riso-slides QA")
     ap.add_argument("--deck", required=True)
     ap.add_argument("--artifact", choices=("deck", "poster"), default=None)
@@ -767,7 +768,7 @@ def main():
     ap.add_argument("--max-hero-area", type=float, default=0.60)
     ap.add_argument("--strict-chrome", action="store_true",
                     help="also check header/footer labels against dot fields")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     local_media=aio.paths(args.deck)[2]
     if local_media.is_dir():args.media=str(local_media)
     elif not args.media:args.media=str(aio.discover_media(args.deck))

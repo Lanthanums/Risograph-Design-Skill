@@ -12,7 +12,8 @@ import uuid
 import hashlib
 sys.dont_write_bytecode = True
 from runtime import prepare
-prepare()
+if __name__ == "__main__":
+    prepare()
 
 
 def inspect(out=None,refresh=False):
