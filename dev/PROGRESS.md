@@ -83,3 +83,10 @@ renderer still uses its 300-second subprocess. File hashes and indented JSON wri
 share artifact_io. Independent review caught a cp1252 console regression and both
 runners now initialize their own streams. A five-page legacy draft under a Unicode
 path, saved-deck layout check, saved-poster QA and 16 tests passed.
+
+## Poster ground regression
+
+Full rendering caught a mistaken local import introduced during cleanup after
+the small paper tests. Restored the shared paper import in render_ground and
+checked it directly with the repair plan. CI now checks nested function globals
+across every runtime script, including paths that draft mode skips.

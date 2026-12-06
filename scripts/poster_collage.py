@@ -647,7 +647,7 @@ def render_ground(plan, scale=2.0):
     """The sheet itself: paper grain, two spot-ink fields, crop marks and a colour bar."""
     import numpy as np
     from PIL import Image, ImageDraw, ImageFilter
-    from poster_paper_stock import Plate
+    import paper_stock as ps
 
     collage = plan['collage']
     theme = collage['tokens']

@@ -1,11 +1,13 @@
 """Offline architecture report and release manifest check. Run from any directory."""
 import argparse
 import ast
+import builtins
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
+import symtable
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
@@ -28,6 +30,21 @@ def imports(tree):
                 yield name.split("-")[0]
             elif isinstance(node.func, ast.Attribute) and node.func.attr == "import_module":
                 yield name
+
+
+def undefined_globals(path):
+    """Check deferred bodies too, including image and legacy paths skipped by drafts."""
+    root = symtable.symtable(path.read_text(encoding="utf-8"), str(path), "exec")
+    defined = {s.get_name() for s in root.get_symbols()
+               if s.is_assigned() or s.is_imported() or s.is_namespace()}
+    known = defined | set(dir(builtins)) | {"__file__", "__name__", "__package__", "__annotations__"}
+    pending = [root]
+    while pending:
+        scope = pending.pop()
+        pending.extend(scope.get_children())
+        for symbol in scope.get_symbols():
+            if symbol.is_referenced() and symbol.is_global() and symbol.get_name() not in known:
+                yield f"{path.name} {scope.get_name()} uses undefined {symbol.get_name()}"
 
 
 def graph():
@@ -83,6 +100,7 @@ def main():
     owner = owners()
     errors = []
     for name, deps in edges.items():
+        errors.extend(undefined_globals(SCRIPTS / (name + ".py")))
         if args.graph:
             print(f"{owner[name]:6} {name} -> {' '.join(sorted(deps))}")
         for dep in sorted(deps):
