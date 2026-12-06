@@ -131,3 +131,14 @@ chart checks matched the baseline. Twenty-six portable tests passed.
 - Pending product decision. The historical generic --target deck with --annotate
   and --to-spec can reject a verbatim classic spec on evidence_basis. The old and
   new CLI agree. Keep strict provenance and the dedicated deck compiler.
+
+## Paper layers, geometry and review
+
+- PaperLayers owns sheet IDs, edge selection, construction order and shared offcuts.
+  Route composers supply seed keys, inks, treatment, fitting and scene direction.
+  Consolidated deck_material into evidence_style, retaining the poster print bypass
+  and Swiss width. Both routes measure semantic bounds and produce review images once.
+- Deck list hierarchy, poster negative space and garnish checks stay route-owned.
+  Verified 76 release comparisons and 654 independent checks of scenes, seeded
+  draws, legacy hierarchy, edges, image modes and review scaffolds. Added portable
+  tests of layer order, margins, stroke weights and projected review sizes.

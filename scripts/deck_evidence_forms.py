@@ -404,6 +404,6 @@ def render_module(index,m,rect,context,band=1,col=0):
     elif papers:
         pass
     else:
-        from deck_material import apply as apply_style
-        apply_style(p,start,m,[rx,ry,rx+rw,ry+rh],bottom)
+        from evidence_style import apply as apply_style
+        apply_style(p,start,m,[rx,ry,rx+rw,ry+rh],bottom,deck=True)
     return dict(objects=objs[start:],height=bottom-ry)

@@ -6,31 +6,15 @@ sheet itself: two spot-ink fields, a paper scene in the masthead, crop marks
 and a colour bar. Paper is rendered by ``poster_paper_stock`` into one
 transparent plate above the printed ground. Copy and data marks stay native.
 """
-from hashlib import sha256
+from collage_pieces import EDGE_SETS, PaperLayers, _family, inflate, meets, union
 import copy
 import math
-import random
 import re
 
 CHARTS = ('bar-compare', 'bar-vertical', 'line-chart', 'ring', 'stacked-bar', 'pictogram-row')
 DIAGRAMS = ('step-flow', 'timeline', 'before-after', 'versus')
 FIGURES = ('stat-tile', 'big-number', 'stat-row')
 TAIL = re.compile(r'(?::\s+|\s+[—–]\s+)([^:—–]+?)[.!?]?$')
-
-
-def inflate(r, dx, dy=None):
-    dy = dx if dy is None else dy
-    return [r[0] - dx, r[1] - dy, r[2] + dx, r[3] + dy]
-
-
-def meets(a, b, gap=0.0):
-    return a[0] < b[2] + gap and a[2] > b[0] - gap and a[1] < b[3] + gap and a[3] > b[1] - gap
-
-
-def union(rects):
-    rects = list(rects)
-    return [min(r[0] for r in rects), min(r[1] for r in rects),
-            max(r[2] for r in rects), max(r[3] for r in rects)]
 
 
 def tokens(ink):
@@ -71,39 +55,14 @@ def _treatment(name, rng):
 
 FIELDS = ('flood', 'kraft', 'spot-screen', 'night', 'duotone', 'kraft-screen', 'flood-screen')
 SLIVERS = ('spot-screen', 'kraft', 'flood', 'accent', 'duotone', 'night', 'news')
-EDGE_SETS = (
-    ('cut', 'cut', 'torn', 'cut'), ('cut', 'torn', 'cut', 'cut'), ('deckle', 'cut', 'torn', 'cut'),
-    ('cut', 'cut', 'torn', 'deckle'), ('torn', 'cut', 'cut', 'cut'), ('cut', 'deckle', 'torn', 'cut'),
-)
 
 
-def _family(name):
-    return name.split('-')[0]
-
-
-class Composer:
+class Composer(PaperLayers):
     """Lays paper down in three layers: under, reading faces, over."""
 
     def __init__(self, seed, variant, frame):
-        digest = sha256(f'poster:{seed}:{variant}'.encode()).hexdigest()
-        self.rng = random.Random(int(digest[:16], 16))
-        self.variant = variant
-        self.keepout = []
-        self.frame = frame
-        self.under, self.faces, self.over, self.strokes = [], [], [], []
-        self.count = 0
-
-    def _id(self, role):
-        self.count += 1
-        return f'collage-{role}-{self.count}'
-
-    def sheet(self, layer, role, rect, treatment=None, edges=None, rotation=0.0, **extra):
-        piece = dict(id=self._id(role), role=role, rect=[round(v, 2) for v in rect], rotation=round(rotation, 2),
-                     edges=edges or self.rng.choice(EDGE_SETS), treatment=treatment or 'bone')
-        piece.update(_treatment(treatment, self.rng) if treatment else dict(stock='bone'))
-        piece.update(extra)
-        layer.append(piece)
-        return piece
+        super().__init__(f'poster:{seed}:{variant}', variant, frame, (),
+                         treatment=_treatment, fields=FIELDS, slivers=SLIVERS)
 
     def fit(self, rect, pad=6.0, minimum=(40, 24)):
         """Pull a backing sheet back from open copy, along the side that costs least."""
@@ -135,11 +94,6 @@ class Composer:
                           edges=('cut',) * 4, rotation=rotation, translucent=.76, lift=.35,
                           tint=self.rng.choice(('E9DDB8', 'E4D6AE', 'EFE6C8')))
 
-    def disc(self, cx, cy, radius, treatment='spot', layer=None):
-        return self.sheet(self.over if layer is None else layer, 'disc',
-                          [cx - radius, cy - radius, cx + radius, cy + radius], treatment,
-                          shape='disc', lift=.6)
-
     def scribble(self, kind, rect, color='ink'):
         """Pencil marks: a loose arrow, a wave or a loop, inside rect."""
         x0, y0, x1, y1 = rect
@@ -164,17 +118,6 @@ class Composer:
                        cy + (h / 2) * (1 + .07 * math.cos(2 * t)) * math.sin(t + .4))
                       for t in [i * math.tau * 1.08 / 40 for i in range(41)]]
             self.strokes.append(dict(points=points, ink=color, width=1.9))
-
-    def field_name(self, shift=0):
-        return FIELDS[(self.variant + shift) % len(FIELDS)]
-
-    def sliver_name(self, shift=0, avoid=()):
-        taken = {_family(a) for a in avoid}
-        for step in range(len(SLIVERS)):
-            name = SLIVERS[(self.variant * 3 + shift + step) % len(SLIVERS)]
-            if _family(name) not in taken:
-                return name
-        return SLIVERS[shift % len(SLIVERS)]
 
     # --- reading faces -------------------------------------------------------
 
@@ -259,12 +202,6 @@ class Composer:
 
     # --- paper scenes ---------------------------------------------------------
 
-    def _pair(self):
-        first, second = self.field_name(2), self.field_name(4)
-        if _family(first) == _family(second):
-            second = 'kraft' if _family(first) != 'kraft' else 'duotone'
-        return first, second
-
     def horizon(self, rect):
         """Three torn strata under a paper sun."""
         rng = self.rng
@@ -286,23 +223,6 @@ class Composer:
         self.tape(x0 + w * rng.uniform(.14, .3), y0 + h * .04, rotation=rng.uniform(-14, 14))
         self.scribble('wave', [x0 + w * .14, y0 + h * .14, x0 + w * .4, y0 + h * .26],
                       'inkA' if _family(sky) != 'spot' else 'ink')
-
-    def stack(self, rect):
-        """A fanned pile of offcuts with a spot on its corner."""
-        rng = self.rng
-        x0, y0, x1, y1 = rect
-        w, h = x1 - x0, y1 - y0
-        first, second = self._pair()
-        layers = ((first, -5.0, (.02, .12, .86, .98)), (second, 3.4, (.14, .04, .98, .84)),
-                  ('news', -1.2, (.2, .22, .8, .9)))
-        for name, angle, (a, b, c, d) in layers:
-            self.sheet(self.under, 'strata', [x0 + w * a, y0 + h * b, x0 + w * c, y0 + h * d], name,
-                       ('torn', 'cut', 'rip', 'torn'), angle + rng.uniform(-1, 1))
-        radius = min(w, h) * .17
-        self.disc(x0 + w * .8, y0 + h * .2, radius, 'accent' if 'spot' in (first, second) or
-                  'spot-screen' in (first, second) else 'spot')
-        self.tape(x0 + w * .3, y0 + h * .14, rotation=rng.uniform(-18, -6))
-        self.scribble('arrow', [x0 + w * .3, y0 + h * .62, x0 + w * .58, y0 + h * .82], 'ink')
 
     def moon(self, rect):
         """One large spot rising behind a torn sheet, on a screened ground."""

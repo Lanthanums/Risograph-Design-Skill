@@ -1,7 +1,7 @@
 """Compact contact sheets for slide decks; no poster layout assumptions."""
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageOps, ImageFilter
-import hashlib
+from PIL import Image, ImageDraw, ImageOps
+from review_images import review_images
 
 def variants_contact(paths, output, columns=3, width=480):
     paths = list(paths)
@@ -87,9 +87,3 @@ def page_map(style, pages):
 
 
 RUBRIC = ('focal_point', 'hierarchy', 'evidence', 'print_craft', 'page_rhythm', 'readability')
-
-def review_images(png,out):
-    out=Path(out);out.mkdir(parents=True,exist_ok=True)
-    im=Image.open(png).convert('RGB');thumb=im.resize((max(1,round(im.width*.1)),max(1,round(im.height*.1))),Image.Resampling.LANCZOS)
-    thumb.save(out/'thumbnail-10pct.png');thumb.filter(ImageFilter.GaussianBlur(3)).save(out/'blur.png')
-    return {'render_sha256':hashlib.sha256(Path(png).read_bytes()).hexdigest(),'render_size':list(im.size),'thumbnail_size':list(thumb.size)}

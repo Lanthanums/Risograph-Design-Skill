@@ -9,7 +9,8 @@ import json
 import math
 from pathlib import Path
 import re
-from PIL import Image,ImageFilter
+from review_images import review_images
+from artifact_io import sha
 import layout as lay
 import textmetrics as tm
 from poster_design import contrast,digest
@@ -227,12 +228,6 @@ def check_slide(slide,idx,canvas,p):
             'tier':p['density'],'words':p['content_words'],'max_font':maxfont,'decor_count':len(visible),'decor_area':decoration,'chrome_count':0,'foci':1,
             'quiet_rect':components[0]['share'] if components else 0,'overlap_text':pairs,'overlap_chrome':[]}
 
-def review_images(png,out):
-    out=Path(out);out.mkdir(parents=True,exist_ok=True)
-    im=Image.open(png).convert('RGB');thumb=im.resize((max(1,round(im.width*.1)),max(1,round(im.height*.1))),Image.Resampling.LANCZOS)
-    thumb.save(out/'thumbnail-10pct.png');thumb.filter(ImageFilter.GaussianBlur(3)).save(out/'blur.png')
-    return {'render_sha256':hashlib.sha256(Path(png).read_bytes()).hexdigest(),'render_size':list(im.size),'thumbnail_size':list(thumb.size)}
-
 def validate_review(review,provenance):
     if review.get('render_sha256')!=provenance['render_sha256']:raise ValueError('Visual review is stale for this PNG')
     scores=review.get('scores',{})
@@ -256,9 +251,9 @@ def main():
         review=json.loads(Path(a.review).read_text(encoding='utf-8'))
         if review.get('plan_sha256') and not a.plan:raise ValueError('Hash-bound review requires --plan; do not omit the plan/PPTX checks')
         if plan.get('version')=='3.7' or review.get('plan_sha256'):
-            if review.get('plan_sha256')!=hashlib.sha256(Path(a.plan).read_bytes()).hexdigest():raise ValueError('Visual review is stale for this plan')
+            if review.get('plan_sha256')!=sha(a.plan):raise ValueError('Visual review is stale for this plan')
             deck=Path(a.plan).with_name('poster.pptx')
-            if not deck.exists() or review.get('pptx_sha256')!=hashlib.sha256(deck.read_bytes()).hexdigest():raise ValueError('Visual review is stale for this PPTX')
+            if not deck.exists() or review.get('pptx_sha256')!=sha(deck):raise ValueError('Visual review is stale for this PPTX')
         if dialect and review.get('dialect') and review['dialect']!=dialect:raise ValueError('Review dialect conflicts with effective plan/CLI dialect')
         review.setdefault('dialect',dialect or 'swiss');validate_review(review,provenance);provenance['review_valid']=True
     else:
@@ -266,9 +261,9 @@ def main():
         provenance.update(review_valid=False,status='AWAITING_VISUAL_REVIEW',rubric=RUBRIC,dialect=dialect)
         template=dict(provenance,mode=a.mode,reviewer='',viewed=dict(full=False,thumbnail=False,blur=False),scores=dict.fromkeys(RUBRIC,None),weaknesses=[__import__('poster_contract').weakness_example()])
         if a.plan:
-            template['plan_sha256']=hashlib.sha256(Path(a.plan).read_bytes()).hexdigest()
+            template['plan_sha256']=sha(a.plan)
             deck=Path(a.plan).with_name('poster.pptx')
-            if deck.exists():template['pptx_sha256']=hashlib.sha256(deck.read_bytes()).hexdigest()
+            if deck.exists():template['pptx_sha256']=sha(deck)
         target=Path(a.out)/'review.json'
         if a.scaffold or not target.exists():target.write_text(json.dumps(template,ensure_ascii=False,indent=2),encoding='utf-8')
         from poster_preview import contact

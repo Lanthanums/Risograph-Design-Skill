@@ -12,7 +12,7 @@ REPORTS = {"summary.json", "run.json", "timings.json", "run-manifest.json"}
 # evidence parsing are common infrastructure. Composition code is route-local.
 POSTER_FILES = {
     'auto_garnish', 'build_poster', 'content_plan', 'evidence_forms',
-    'chart_qa', 'source_profile', 'evidence_style', 'infographic',
+    'chart_qa', 'source_profile', 'infographic',
 }
 
 
