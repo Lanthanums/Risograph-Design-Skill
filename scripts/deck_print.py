@@ -1,5 +1,7 @@
 """English deck print fields, adapted from the 2.1.0 slide recipes."""
 
+from ink_colors import contrast
+
 # The focal page and section break carry the strongest ink fields.
 # Interior pages use smaller halftone fields beside the argument.
 PRESET_BY_PAGE = {
@@ -105,15 +107,4 @@ def feature_quote_field(spec, fields):
 
 def chrome_foreground(theme):
     """Choose the higher-contrast available ink for small reversed labels."""
-    def luminance(color):
-        color = color.lstrip('#')
-        rgb = [int(color[i:i+2], 16) / 255 for i in (0, 2, 4)]
-        channels = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in rgb]
-        return sum(v * w for v, w in zip(channels, (.2126, .7152, .0722)))
-
-    base = luminance(theme.inkA)
-    def contrast(color):
-        low, high = sorted((base, luminance(color)))
-        return (high + .05) / (low + .05)
-
-    return max((theme.paper, theme.ink), key=contrast)
+    return max((theme.paper, theme.ink), key=lambda color: contrast(theme.inkA, color))

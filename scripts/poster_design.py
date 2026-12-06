@@ -1,5 +1,6 @@
 """Shared poster vocabulary, source roles and art direction primitives."""
 from artifact_io import digest
+from ink_colors import contrast, hex2rgb as rgb, multiply as overprint, rgb2hex
 
 import typefit as tf
 
@@ -19,19 +20,8 @@ INKS = {
     'teal-coral': {'main':['166267','B94E61'],'accent':'EECF62','paper':'F0EFE1','body':'172E31'},
 }
 
-def rgb(h):
-    return tuple(int(h.lstrip('#')[i:i+2],16) for i in (0,2,4))
-
 def multiply(a,b):
-    return ''.join(f'{round(x*y/255):02X}' for x,y in zip(rgb(a),rgb(b)))
-
-def contrast(a,b):
-    def lum(h):
-        v=[x/255 for x in rgb(h)]
-        v=[x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4 for x in v]
-        return sum(x*y for x,y in zip(v,(.2126,.7152,.0722)))
-    lo,hi=sorted((lum(a),lum(b)))
-    return (hi+.05)/(lo+.05)
+    return rgb2hex(overprint(rgb(a), rgb(b)))[1:]
 
 def foreground(bg,inks):
     return max((inks['paper'],inks['body']),key=lambda c:contrast(c,bg))

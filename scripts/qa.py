@@ -32,6 +32,7 @@ from pptx.util import Pt
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_textures as mt
 import textmetrics as tm
+from ink_colors import hex2rgb
 import artifact_io as aio
 import layout as lay
 from canvas import DECK_CANVAS, presentation_canvas
@@ -54,11 +55,6 @@ NEUTRALS = {"FFFFFF", "000000", "2B2B2B", "1E1E1E"}
 def lum(rgb):
     r, g, b = rgb
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def hex2rgb(h):
-    h = h.lstrip("#")
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
 class Report:

@@ -36,6 +36,7 @@ tints of the dark ink over that flood; they stay red-shifted rather than grey.
 from __future__ import annotations
 
 import math
+from ink_colors import blend, hex2rgb
 
 __all__ = ["plates", "STYLES", "MIN_PT", "MAX_PT", "MAX_OFFSET_PT"]
 
@@ -86,7 +87,7 @@ def _rgb(value):
             text = "".join(c * 2 for c in text)
         if len(text) != 6:
             raise ValueError(f"colour must be #rrggbb, got {value!r}")
-        return tuple(float(int(text[i:i + 2], 16)) for i in (0, 2, 4))
+        return tuple(map(float, hex2rgb(text)))
     return tuple(float(c) for c in value[:3])
 
 
@@ -105,7 +106,7 @@ def _chroma(rgb):
 
 def _mix(ground, ink, coverage):
     """Ink printed on `ground` at `coverage` (0 = ground, 1 = ink)."""
-    return tuple(i * coverage + g * (1.0 - coverage) for i, g in zip(ink, ground))
+    return blend(ink, ground, coverage)
 
 
 def _tint(ground, ink, coverage, min_dl, min_chroma, cap):

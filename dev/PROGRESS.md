@@ -264,3 +264,15 @@ internal reseed helper remain. A lock would have serialized independent renders.
 Independent review matched 81 samples, 162 threaded replays, three full-size
 JPEGs and three duotone PNGs. The bundled selftest and the post-review comparison
 of 1,075 color and texture samples against v5.0 passed.
+
+## Palette ownership
+
+ink_colors now owns the seven six-color palettes, document overrides, channel
+conversion, tint and linearized contrast. Texture commands keep named palette
+precedence. Poster plan multiplication rounds and poster collage overprint floors.
+Legacy raw brightness and float32 paper math keep their own units. Import aliases
+preserve flat-script callers. Direct package imports such as scripts.deck_ink
+are outside the documented flat scripts convention and need scripts on sys.path.
+Independent comparison matched 65,536 overprints, 256 gray values, 4,000 color
+samples, 23,376 panel choices, 20,454 underprints and both texture commands.
+All 1,075 release baseline color and texture probes matched.

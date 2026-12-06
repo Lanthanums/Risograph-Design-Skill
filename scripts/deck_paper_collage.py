@@ -9,6 +9,7 @@ import math
 import random
 
 from native_vectors import bounds
+from ink_colors import blend, hex2rgb, rgb2hex
 
 CUT_STOCK = ('anchor', 'newsclip', 'tabbed', 'proof', 'case')
 
@@ -131,10 +132,7 @@ def add_panel(plan, start, module_id, region, members, style='sheet'):
 def panel_color(theme, material, style='sheet'):
     """Choose a light stock and a palette-derived ink for the exposed layer."""
     def mix(color, weight):
-        paper = theme.paper.lstrip('#')
-        ink = color.lstrip('#')
-        return ''.join(f'{round(int(paper[i:i+2], 16) * (1-weight) + int(ink[i:i+2], 16) * weight):02X}'
-                       for i in (0, 2, 4))
+        return rgb2hex(blend(hex2rgb(color), hex2rgb(theme.paper), weight))[1:]
 
     if material == 'list-paper-face':
         if style in CUT_STOCK:

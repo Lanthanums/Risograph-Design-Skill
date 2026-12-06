@@ -6,6 +6,7 @@ that stream at the original point between the paper grain and the print layers.
 from hashlib import sha256
 import math
 
+from ink_colors import hex2rgb
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -27,8 +28,7 @@ def rng_for(*parts):
 
 
 def rgb(color):
-    color = color.lstrip('#')
-    return np.array([int(color[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255
+    return np.array(hex2rgb(color), np.float32) / 255
 
 
 def mix(a, b, weight):

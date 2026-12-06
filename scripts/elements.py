@@ -31,6 +31,7 @@ sys.dont_write_bytecode = True
 from PIL import Image, ImageDraw, ImageFont
 
 import textmetrics as tm
+from ink_colors import hex2rgb as _rgb
 from elements_a import COPY_FIELDS, SCALE, element, px, canvas, grain, arc_pts, fit_text, text_image
 from elements_b import REGISTRY
 from runtime import prepare
@@ -70,11 +71,6 @@ def render(name, palette, size=None, seed=0, allow_defaults=False, **kw):
     ink2 = _rgb(palette.get("inkB", "#1E1E1E"))
     paper = _rgb(palette.get("paper", "#EFE7D8"))
     return meta["fn"](ink, ink2, paper, size, rng, **kw)
-
-
-def _rgb(h):
-    h = h.lstrip("#")
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
 def sheet(path, group=None, cell=210, cols=6, palette=None):

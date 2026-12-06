@@ -26,6 +26,7 @@ from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.oxml.ns import qn
 
 import make_textures as mt
+from ink_colors import hex2rgb, palette_colors
 import textmetrics as tm
 from textmetrics import NO_WRAP
 
@@ -167,8 +168,7 @@ DESIGN = {
 
 def _lum(hexcolor):
     """Relative luminance 0..1 of a '#rrggbb' colour."""
-    c = hexcolor.lstrip("#")
-    r, g, b = (int(c[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+    r, g, b = (channel / 255.0 for channel in hex2rgb(hexcolor))
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
@@ -208,7 +208,7 @@ class Theme:
         if print_grammar not in GRAMMAR_LEVELS:
             raise ValueError(f"print_grammar must be one of {GRAMMAR_LEVELS}")
         self.palette = palette
-        colours = (palette_hex.split(",") if palette_hex else mt.PALETTES[palette])
+        colours = palette_colors(palette, palette_hex)
         ctx = mt.Ctx(PAGE_W, PAGE_H, 1, colours)
         self.t = ctx.tokens()
         self.paper = self.t["paper"]

@@ -8,6 +8,7 @@ import artifact_io as aio
 from canvas import DECK_CANVAS
 from deck_print import page_field, feature_quote_field
 import make_textures as mt
+from ink_colors import palette_colors
 
 from PIL import Image
 
@@ -18,7 +19,7 @@ CANVAS = (DECK_CANVAS.width, DECK_CANVAS.height)
 def _generate(spec, th, media):
     meta = spec.get("meta", {})
     media.mkdir(parents=True, exist_ok=True)
-    colors = meta.get("palette_hex").split(",") if meta.get("palette_hex") else mt.PALETTES[th.palette]
+    colors = palette_colors(th.palette, meta.get("palette_hex"))
     ctx = mt.Ctx(*CANVAS, 2, colors)
     records = []
     fields = [page_field(spec, page, i, th.lang == "en") for i, page in enumerate(spec.get("pages", []), 1)]

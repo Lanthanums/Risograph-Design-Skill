@@ -18,6 +18,7 @@ sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 
 from canvas import poster_canvas, POSTER_PRESETS
 import make_textures as mt
+from ink_colors import palette_colors
 from poster_layouts import choose_family, compose_poster, FAMILIES, TEXT_ROLES
 import riso_kit as rk
 import textmetrics as tm
@@ -188,7 +189,7 @@ def build(spec,out_path,base_dir=None):
                 print_grammar='none',lang=meta.get('lang','en'),fonts=meta.get('fonts'))
     title=str(content['title'])
     primary,secondary,why=(planning['plan']['dialect'][k] for k in ('primary','secondary','chosen_by'))
-    colors=meta.get('palette_hex').split(',') if meta.get('palette_hex') else mt.PALETTES[th.palette]
+    colors=palette_colors(th.palette, meta.get('palette_hex'))
     ctx=mt.Ctx(canvas.width,canvas.height,meta.get('scale',1.5),colors)
     # Grain only by default; decorative fields are optional and must stay clear
     # of the measured copy. No finished artwork is read to make this background.

@@ -47,40 +47,10 @@ from runtime import prepare
 if __name__ == "__main__":
     prepare()
 from canvas import DECK_CANVAS
+from ink_colors import PALETTES, blend, hex2rgb, multiply, rgb2hex
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageChops, ImageFilter
-
-PALETTES = {
-    # name: (paper, inkA, inkB, ink, accent1, accent2)
-    "A": ("#F2EBDA", "#0F5A3C", "#2E8B5E", "#2B2B2B", "#E8B923", "#C2441C"),
-    "B": ("#F4EFE6", "#2F4BD8", "#FF5FA2", "#1F1F2E", "#FFD93B", "#7FD6B5"),
-    "C": ("#F3E9D8", "#FF6C2F", "#1D2A5B", "#20232E", "#F5C518", "#2FA7A0"),
-    "D": ("#F4EEE2", "#0E8C8C", "#FF6F59", "#22303C", "#F2C14E", "#0A5F63"),
-    "E": ("#F6ECE3", "#7A1F3D", "#F28CB1", "#2A1F24", "#E0A526", "#C8442F"),
-    "F": ("#EFE8DC", "#5B2A86", "#FF7A1A", "#1E1A26", "#FFD21F", "#FF8FB8"),
-    "G": ("#EFE7D8", "#D7261E", "#1E1E1E", "#1E1E1E", "#E8B923", "#5C6B7A"),
-}
-
-
-def hex2rgb(h):
-    h = h.lstrip("#")
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
-
-
-def rgb2hex(c):
-    return "#%02X%02X%02X" % tuple(int(round(v)) for v in c)
-
-
-def multiply(c1, c2):
-    """Overprint: what you get when both inks hit the same spot."""
-    return tuple(a * b / 255.0 for a, b in zip(c1, c2))
-
-
-def blend(c1, c2, t):
-    """Tint of c1 on c2 at coverage t (0 = c2, 1 = c1)."""
-    return tuple(a * t + b * (1 - t) for a, b in zip(c1, c2))
-
 
 class Ctx:
     """Render context: geometry + palette + derived inks."""
@@ -563,8 +533,12 @@ def render_page(ctx, spec, seed, page):
     return base, ";".join(desc) or "paper"
 
 
+def _cli_palette(args):
+    return PALETTES[args.palette] if args.palette else args.colors.split(",")
+
+
 def cmd_bg(args):
-    palette = PALETTES[args.palette] if args.palette else args.colors.split(",")
+    palette = _cli_palette(args)
     pw, ph = [float(v) for v in args.page_size.split("x")]
     ctx = Ctx(pw, ph, args.scale, palette)
     os.makedirs(args.out, exist_ok=True)
@@ -635,7 +609,7 @@ def paper_base_for(ctxless, color, seed=None):
 
 
 def cmd_duotone(args):
-    palette = PALETTES[args.palette] if args.palette else args.colors.split(",")
+    palette = _cli_palette(args)
     paper, inkA, inkB = hex2rgb(palette[0]), hex2rgb(palette[1]), hex2rgb(palette[2])
     img = Image.open(args.infile).convert("L")
     w, h = img.size
