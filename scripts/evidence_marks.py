@@ -50,6 +50,52 @@ ICON_BY_TYPE = dict(
 )
 
 
+def mark_writers(p):
+    """Build the three callbacks used by editable module layout.
+
+    Each probe may restore a different objects list on the same page. Resolve
+    that list on every write so discarded trials cannot absorb later marks.
+    """
+
+    def rect(oid, r, color, role="data", **extra):
+        ob = dict(id=oid, kind="rect", rect=r, fill=color, role=role, rotation=0, **extra)
+        p["objects"].append(ob)
+        return ob
+
+    def path(oid, paths, color=p["ink_plan"]["main"][1], role="relation", **extra):
+        ob = dict(
+            id=oid,
+            kind="path",
+            paths=paths,
+            rect=bounds(paths, 1),
+            line=color,
+            line_width=1.8,
+            role=role,
+            rotation=0,
+            **extra,
+        )
+        p["objects"].append(ob)
+        return ob
+
+    def node(mid, members, r, band=1, col=0):
+        members = [o for o in members if o and o["kind"] == "text"]
+        if not members:
+            return
+        p["regions"].append(dict(id=mid, rect=r, objects=[o["id"] for o in members], column=col))
+        p["reading_order"].append(
+            dict(
+                order=len(p["reading_order"]) + 1,
+                region=mid,
+                objects=[o["id"] for o in members],
+                band=band,
+                column=col,
+                x=members[0]["rect"][0],
+            )
+        )
+
+    return rect, path, node
+
+
 def visual_data(module):
     data = dict(module.get("visual_data", {}))
     people = data.get("unit") in ("people", "participants", "participant", "人")

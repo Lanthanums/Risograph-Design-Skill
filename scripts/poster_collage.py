@@ -6,7 +6,7 @@ sheet itself: two spot-ink fields, a paper scene in the masthead, crop marks
 and a colour bar. Paper is rendered by ``poster_paper_stock`` into one
 transparent plate above the printed ground. Copy and data marks stay native.
 """
-from collage_pieces import EDGE_SETS, PaperLayers, _family, inflate, meets, union
+from collage_pieces import EDGE_SETS, PaperLayers, add_marks, _family, inflate, meets, union
 import copy
 import math
 import re
@@ -304,13 +304,6 @@ def _segments(lines, start, end):
     return pieces
 
 
-def _marks(piece, ink, rects, opacity=1.0, rough=False):
-    if rects:
-        piece['print'] = list(piece.get('print', ())) + [
-            dict(kind='marks', ink=ink, rects=[[round(v, 2) for v in r] for r in rects],
-                 opacity=opacity, rough=rough)]
-
-
 def _furnish(piece, members, emphasis=None):
     """Print structure on a reading face: a column head, ledger lines, a highlighter."""
     import textmetrics as tm
@@ -334,11 +327,11 @@ def _furnish(piece, members, emphasis=None):
         if next_top - bottom >= 7:
             y = (bottom + next_top) / 2 - oy
             hairs.append([left, y - .35, width - left, y + .35])
-    _marks(piece, 'ink', hairs, .3)
+    add_marks(piece, 'ink', hairs, .3)
     if top >= 17:
         y = top - 12.5
-        _marks(piece, 'inkB', [[left, y, left + 34, y + 4.2]], .95)
-        _marks(piece, 'ink', [[left + 40, y + 1.7, width - left, y + 2.5]], .34)
+        add_marks(piece, 'inkB', [[left, y, left + 34, y + 4.2]], .95)
+        add_marks(piece, 'ink', [[left + 40, y + 1.7, width - left, y + 2.5]], .34)
     if emphasis:
         swipes = []
         for ob in texts:
@@ -354,7 +347,7 @@ def _furnish(piece, members, emphasis=None):
                 y0 = ob['rect'][1] - oy + index * fit['pitch']
                 swipes.append([x0 - 4, y0 + fit['pitch'] * .2, x1 + 5, y0 + fit['pitch'] * .95])
             break
-        _marks(piece, 'accent1', swipes, .85, rough=True)
+        add_marks(piece, 'accent1', swipes, .85, rough=True)
 
 
 def dress(plan, direction):

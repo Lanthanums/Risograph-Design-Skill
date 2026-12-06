@@ -6,6 +6,7 @@ from PIL import Image
 
 import check
 from artifact_io import sha
+from collage_pieces import add_marks
 import deck_collage
 import deck_preview
 import evidence_metrics
@@ -87,3 +88,31 @@ class VisualContracts(unittest.TestCase):
             self.assertFalse(plan["module_metrics"][0]["text_only"])
             with self.assertRaisesRegex(ValueError, "stat-row supports"):
                 engine.render_module(1, dict(stat, visual="stat-row"), [0, 0, 500, 500], ctx)
+
+    def test_restored_layout_receives_marks_and_text_only_reading_order(self):
+        page = dict(objects=[], regions=[], reading_order=[], ink_plan={"main": ["first", "second"]})
+        rect, path, node = evidence_marks.mark_writers(page)
+        probe = page["objects"]
+        rect("discard", [0, 0, 2, 2], "first")
+        page.update(objects=[], regions=[], reading_order=[])
+        rule = path("rule", [[[1, 2], [3, 4]]])
+        box = rect("box", [2, 3, 7, 12], "second")
+        self.assertEqual([o["id"] for o in probe], ["discard"])
+        self.assertEqual(page["objects"], [rule, box])
+        self.assertEqual((rule["rect"], rule["line"]), ([0, 1, 4, 5], "second"))
+        node("empty", [None, rule], rule["rect"])
+        title = dict(id="title", kind="text", rect=[3, 4, 6, 7])
+        node("head", [None, box, title], box["rect"], 0, 2)
+        self.assertEqual(page["reading_order"], [
+            dict(order=1, region="head", objects=["title"], band=0, column=2, x=3)])
+        self.assertEqual(page["regions"], [dict(id="head", rect=box["rect"], objects=["title"], column=2)])
+
+    def test_print_marks_preserve_existing_layers_and_round_once(self):
+        prior = [dict(kind="image")]
+        piece = {"print": prior}
+        add_marks(piece, "ink", [])
+        self.assertIs(piece["print"], prior)
+        add_marks(piece, "inkB", [[1.123, 2, 3, 4.678]], .45, rough=True)
+        self.assertEqual(piece["print"], [dict(kind="image"),
+            dict(kind="marks", ink="inkB", rects=[[1.12, 2, 3, 4.68]], opacity=.45, rough=True)])
+        self.assertEqual(len(prior), 1)

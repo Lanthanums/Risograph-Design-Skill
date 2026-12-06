@@ -27,6 +27,13 @@ def _family(name):
     return name.split('-')[0]
 
 
+def add_marks(piece, ink, rects, opacity=1.0, rough=False):
+    if rects:
+        piece['print'] = list(piece.get('print', ())) + [
+            dict(kind='marks', ink=ink, rects=[[round(v, 2) for v in r] for r in rects],
+                 opacity=opacity, rough=rough)]
+
+
 class PaperLayers:
     """One ordered layer set per page. Composers supply tape, pencil marks and treatments."""
 

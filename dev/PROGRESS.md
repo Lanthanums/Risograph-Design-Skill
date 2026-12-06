@@ -243,3 +243,12 @@ comparison found identical results and errors on 128 cases, including altered
 bindings, quoted paths and four release plans. All 136 evidence probes matched.
 Tightening legacy handling of absent evidence or a separately changed source hash
 needs a compatibility decision. The v5 checks on plan and output hashes stay intact.
+
+## Drawing and trial layout
+
+All three module planners now use evidence_marks.mark_writers. They replace
+object lists when restoring measured trials, so callbacks always resolve the
+current list. The collage routes use collage_pieces.add_marks for print layers.
+Text fitting, emphasis and placement remain local. Independent comparison matched
+91 cases including complete deck, print and flat plans, fallback, page furniture
+and 18 rejected trials. Regression tests exercise restored lists and draw order.

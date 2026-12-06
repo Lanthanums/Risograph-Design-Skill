@@ -9,6 +9,7 @@ The furniture is printed on the sheet, so it turns and tears with it.
 import re
 
 import textmetrics as tm
+from collage_pieces import add_marks
 
 LEAD = re.compile(r'^(.{2,36}?)(?::\s+|\s+[—–]\s+)(?=\S)')
 TAIL = re.compile(r'(?::\s+|\s+[—–]\s+)([^:—–]+?)[.!?]?$')
@@ -88,13 +89,6 @@ def apply_spans(shape, ob, theme):
                 position += len(text)
 
 
-def _marks(piece, ink, rects, opacity=1.0, rough=False):
-    if rects:
-        piece['print'] = list(piece.get('print', ())) + [
-            dict(kind='marks', ink=ink, rects=[[round(v, 2) for v in r] for r in rects],
-                 opacity=opacity, rough=rough)]
-
-
 def dress(plan, pieces, variant=0):
     """Print structure on each reading face from the copy it carries."""
     objects = {ob['id']: ob for ob in plan['objects']}
@@ -127,20 +121,20 @@ def dress(plan, pieces, variant=0):
             if next_top - bottom >= 7 and not card:
                 y = (bottom + next_top) / 2 - oy
                 hairs.append([9, y - .3, width - 9, y + .3])
-        _marks(piece, 'ink', hairs, .3)
+        add_marks(piece, 'ink', hairs, .3)
 
         # A margin line between the numerals and their points.
         if numerals and not card and len(rows) >= 2:
             labels = [ob for ob in texts if '.label' in ob['id']]
             x = min(ob['rect'][0] for ob in labels) - ox - 9 if labels else left - 9
-            _marks(piece, 'inkB', [[x, 5, x + 1.1, height - 6]], .82)
+            add_marks(piece, 'inkB', [[x, 5, x + 1.1, height - 6]], .82)
 
         # A column head above the copy: a short bar of spot ink on a hairline.
         if top >= 15 and not card and not rows:
             y = min(8.5, top - 8.5)
             bar = 34 if variant % 2 else 26
-            _marks(piece, 'inkB', [[left, y, left + bar, y + 3.4]], .95)
-            _marks(piece, 'ink', [[left + bar + 5, y + 1.3, width - 13, y + 1.95]], .34)
+            add_marks(piece, 'inkB', [[left, y, left + bar, y + 3.4]], .95)
+            add_marks(piece, 'ink', [[left + bar + 5, y + 1.3, width - 13, y + 1.95]], .34)
 
         # A highlighter across the words that carry the statement.
         swipes = []
@@ -153,4 +147,4 @@ def dress(plan, pieces, variant=0):
                     x1 = ob['rect'][0] - ox + .5 + tm.advance(line[:b], fit['font'], fit['size'], fit['bold'])
                     y0 = ob['rect'][1] - oy + index * fit['pitch']
                     swipes.append([x0 - 3, y0 + fit['pitch'] * .2, x1 + 3.5, y0 + fit['pitch'] * .93])
-        _marks(piece, 'inkB', swipes, .6, rough=True)
+        add_marks(piece, 'inkB', swipes, .6, rough=True)

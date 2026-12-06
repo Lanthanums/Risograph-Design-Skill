@@ -7,7 +7,7 @@ import typefit as tf
 import textmetrics as tm
 import riso_kit as rk
 from canvas import poster_canvas
-from poster_primitives import bounds
+from evidence_marks import mark_writers
 from glyphs import glyph,circle
 from content_plan import words,text,leafs,VISUALS
 from evidence_forms import FORMS
@@ -81,16 +81,8 @@ def _flat_plan(spec, _vertical_pass=False):
         objs.append(ob)
         if source:p['content_roles'].append(dict(id=source,source=source,text=value,role=role))
         return ob
-    def rect(oid,r,color,role='data',**extra):
-        ob=dict(id=oid,kind='rect',rect=r,fill=color,role=role,rotation=0,**extra);objs.append(ob);return ob
-    def path(oid,paths,color=ink['main'][1],role='relation',**extra):
-        ob=dict(id=oid,kind='path',paths=paths,rect=bounds(paths,1),line=color,line_width=1.8,role=role,rotation=0,**extra)
-        objs.append(ob);return ob
-    def node(mid,members,r,band=1,col=0):
-        members=[o for o in members if o and o['kind']=='text']
-        if not members:return
-        p['regions'].append(dict(id=mid,rect=r,objects=[o['id'] for o in members],column=col))
-        p['reading_order'].append(dict(order=len(p['reading_order'])+1,region=mid,objects=[o['id'] for o in members],band=band,column=col,x=members[0]['rect'][0]))
+    rect, path, node = mark_writers(p)
+
     title=put('title',c['title'],x,y,w,a.get('title_size',56),'title','hook',True,ink['main'][0])
     node('title',[title],title['rect'],0)
     cy=title['rect'][3]+25
