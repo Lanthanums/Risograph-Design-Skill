@@ -207,3 +207,13 @@ chart checks matched the baseline. Twenty-six portable tests passed.
   The reused-directory PNG now matches the clean build, a missing source fails.
   Review also matched generated classic, modern and explicit-index cases. Tests
   bind the final bytes to the PPTX picture and exercise priority and reversal.
+
+## Unindexed media compatibility
+
+- Review reproduced a missing token lookup and a spurious reversal failure when
+  an embedded-file index was treated as an authored print design. Added the
+  embedded-plates marker and a single manifest reader. Geometry, structure and
+  pixel policy consult declared designs. Image lookup uses the actual plate.
+- The one- and five-page unindexed cases retained the original PPTX and QA items,
+  with all six embedded images now correctly located. Explicit and generated
+  print manifests still undergo their original checks.

@@ -300,10 +300,9 @@ def geometry_checks(rep, slide, i, args, canvas=None):
     # highlight bars must actually cover the words they mark
     from pptx.enum.dml import MSO_FILL
     accents = set()
-    mf = os.path.join(args.media or "", "manifest.json")
-    if os.path.exists(mf):
-        with open(mf, encoding="utf-8") as fh:
-            accents.add(json.load(fh)["tokens"]["accent1"].lstrip("#").upper())
+    declared = aio.background_manifest(args.media, declared_only=True)
+    if declared is not None:
+        accents.add(declared["tokens"]["accent1"].lstrip("#").upper())
     for sh in slide.shapes:
         try:
             if sh.fill.type != MSO_FILL.SOLID or not sh.has_text_frame:
@@ -441,11 +440,9 @@ def structural(rep, deck, media, spec, args):
 
     allowed = set(NEUTRALS)
     allowed |= {v.lstrip('#').upper() for v in getattr(args,'style',{}).get('palette',{}).get('tokens',{}).values()}
-    if media:
-        mf = os.path.join(media, "manifest.json")
-        if os.path.exists(mf):
-            tok = json.load(open(mf, encoding="utf-8")).get("tokens", {})
-            allowed |= {v.lstrip("#").upper() for v in tok.values()}
+    man = aio.background_manifest(media, declared_only=True)
+    if man is not None:
+        allowed |= {v.lstrip("#").upper() for v in man.get("tokens", {}).values()}
     allowed |= {c.lstrip("#").upper() for c in args.extra_colors}
 
     all_fonts, page_no_re = set(), re.compile(r"^\s*\d{2}\s*/\s*\d{2}\s*$")
@@ -506,27 +503,24 @@ def structural(rep, deck, media, spec, args):
         unknown = all_fonts - want
         rep.add(not unknown, "fonts are the declared set",
                 f"unexpected: {sorted(unknown)} (allowed {sorted(want)})")
-    if media:
-        mf = os.path.join(media, "manifest.json")
-        if os.path.exists(mf):
-            man = json.load(open(mf, encoding="utf-8"))
-            pages = man["pages"]
-            rev = [p["page"] for p in pages if p["reversed"]]
-            # the 1-2 reversed pages convention exists for full decks; a tiny
-            # test deck of 1-3 pages legitimately has none
-            if canvas.artifact == "deck" and len(pages) >= 4:
-                rep.add(1 <= len(rev) <= args.max_reversed, "1–2 reversed pages",
-                        f"reversed: {rev}")
-            hashes = [p["sha256"] for p in pages]
-            dupes = [i + 1 for i in range(1, len(hashes)) if hashes[i] == hashes[i - 1]]
-            rep.add(not dupes, "adjacent pages have different textures",
-                    f"repeated on {dupes}")
-            rep.add(len(set(hashes)) == len(hashes), "no duplicate page textures",
-                    f"{len(set(hashes))}/{len(hashes)} unique", None, "warn")
-            total = man.get("total_bytes", 0)
-            rep.add(total < args.max_media_bytes, "background payload budget",
-                    f"{total/1e6:.1f} MB (max {args.max_media_bytes/1e6:.0f} MB)",
-                    None, "warn")
+    if man is not None:
+        pages = man["pages"]
+        rev = [p["page"] for p in pages if p["reversed"]]
+        # the 1-2 reversed pages convention exists for full decks; a tiny
+        # test deck of 1-3 pages legitimately has none
+        if canvas.artifact == "deck" and len(pages) >= 4:
+            rep.add(1 <= len(rev) <= args.max_reversed, "1–2 reversed pages",
+                    f"reversed: {rev}")
+        hashes = [p["sha256"] for p in pages]
+        dupes = [i + 1 for i in range(1, len(hashes)) if hashes[i] == hashes[i - 1]]
+        rep.add(not dupes, "adjacent pages have different textures",
+                f"repeated on {dupes}")
+        rep.add(len(set(hashes)) == len(hashes), "no duplicate page textures",
+                f"{len(set(hashes))}/{len(hashes)} unique", None, "warn")
+        total = man.get("total_bytes", 0)
+        rep.add(total < args.max_media_bytes, "background payload budget",
+                f"{total/1e6:.1f} MB (max {args.max_media_bytes/1e6:.0f} MB)",
+                None, "warn")
 
 
 def pixel_checks(rep, deck, media, render, args):
@@ -549,14 +543,9 @@ def pixel_checks(rep, deck, media, render, args):
     # crosses the 25 threshold, 9.1% of it survives the median filter) and a
     # clean page gets flagged for a dot field it never had. Floods are exempted
     # and reported as such.
-    reversed_pages = set()
-    collage_pages = set()
-    if media:
-        mf0 = os.path.join(media, "manifest.json")
-        if os.path.exists(mf0):
-            rows0 = json.load(open(mf0, encoding="utf-8"))["pages"]
-            reversed_pages = {p["page"] for p in rows0 if p.get("reversed")}
-            collage_pages = {p["page"] for p in rows0 if p.get("collage")}
+    rows = (aio.background_manifest(media, declared_only=True) or {}).get("pages", [])
+    reversed_pages = {p["page"] for p in rows if p.get("reversed")}
+    collage_pages = {p["page"] for p in rows if p.get("collage")}
     for i, f in enumerate(files, 1):
         style=getattr(args,'style',{})
         plan=style.get('poster',{}).get('art_direction') if canvas.artifact=='poster' else next((r['plan'] for r in style.get('evidence_pages',[]) if r['page']==i),None)

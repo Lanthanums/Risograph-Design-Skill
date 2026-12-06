@@ -75,12 +75,25 @@ def discover_media(artifact):
     return media if media.is_dir() else out.parent / 'media'
 
 
+def background_manifest(media, *, declared_only=False):
+    """An embedded-file index provides lookup, without asserting a print design."""
+    if not media:
+        return None
+    path = Path(media) / "manifest.json"
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if declared_only and data.get("kind") == "embedded-plates":
+        return None
+    return data
+
+
 def background_file(media, page):
     """Use the exact embedded print plate named by the artifact manifest."""
     directory = Path(media)
-    manifest = directory / 'manifest.json'
-    if manifest.is_file():
-        for entry in json.loads(manifest.read_text(encoding='utf-8')).get('pages', []):
+    manifest = background_manifest(directory)
+    if manifest is not None:
+        for entry in manifest.get('pages', []):
             name = entry.get('file', '')
             if entry.get('page') == page and name and Path(name).name == name:
                 candidate = directory / name

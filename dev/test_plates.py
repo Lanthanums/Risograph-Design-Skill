@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 import check
-from artifact_io import background_file, write_json
+from artifact_io import background_file, background_manifest, write_json
 from deck_plate import DeckPlates
 
 
@@ -63,6 +63,7 @@ class PlateTests(unittest.TestCase):
             picture = plates.place(slide, 1)
         index = plates.finish()
         actual = background_file(self.media, 1)
+        self.assertIsNone(background_manifest(self.media, declared_only=True))
         self.assertEqual(actual.name, "bg1-chrome.jpg")
         self.assertEqual(actual.read_bytes(), picture.image.blob)
         self.assertEqual(index["pages"][0]["sha256"], sha(actual)[:16])

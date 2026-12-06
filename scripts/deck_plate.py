@@ -94,6 +94,7 @@ class DeckPlates:
             # Unindexed prebuilt art still needs a map to the final embedded bytes.
             # A previous run may have left a different extension or reversed page here.
             self.manifest = {
+                "kind": "embedded-plates",
                 "pages": [
                     dict(
                         page=n,
