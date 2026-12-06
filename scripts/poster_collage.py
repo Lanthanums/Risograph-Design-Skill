@@ -439,7 +439,7 @@ def _furnish(piece, members, emphasis=None):
 
 def dress(plan, direction):
     """Choose the paper for every module and compose the sheet around the copy."""
-    import poster_paper_stock as ps
+    import paper_stock as ps
 
     ink = plan['ink_plan']
     theme = tokens(ink)
@@ -647,7 +647,7 @@ def render_ground(plan, scale=2.0):
     """The sheet itself: paper grain, two spot-ink fields, crop marks and a colour bar."""
     import numpy as np
     from PIL import Image, ImageDraw, ImageFilter
-    import poster_paper_stock as ps
+    from poster_paper_stock import Plate
 
     collage = plan['collage']
     theme = collage['tokens']
@@ -655,7 +655,7 @@ def render_ground(plan, scale=2.0):
     W, H = plan['canvas']['width'], plan['canvas']['height']
     w, h = int(round(W * scale)), int(round(H * scale))
     rng = ps.rng_for(plan['seed'], 'ground')
-    grain = ps._texture(h, w, 'bone', scale, rng, strength=.55)
+    grain = ps.texture(h, w, 'bone', scale, rng, strength=.55)
     image = np.broadcast_to(ps.rgb(theme['paper'])[None, None, :], (h, w, 3)).copy()
 
     # Ink keeps clear of every line of copy, with a soft edge.
@@ -678,7 +678,7 @@ def render_ground(plan, scale=2.0):
             yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
             distance = radius - np.hypot(xx - cx, yy - cy)
             wobble = ps.noise2(y1 - y0, x1 - x0, 2.2 * scale, rng) * .6 * scale
-            coverage = np.clip(distance + wobble + .5, 0, 1) * ps._flood(y1 - y0, x1 - x0, scale, rng, field['density'])
+            coverage = np.clip(distance + wobble + .5, 0, 1) * ps.flood(y1 - y0, x1 - x0, scale, rng, field['density'])
         else:
             ox, oy = field['origin'][0] * scale, field['origin'][1] * scale
             reach = field['reach'] * scale
@@ -701,7 +701,7 @@ def render_ground(plan, scale=2.0):
             coverage = ps.halftone(y1 - y0, x1 - x0, tone, field['pitch'], field['angle'], scale, (x0, y0))
             coverage = coverage * (1 - .16 * (ps.noise2(y1 - y0, x1 - x0, 1.6 * scale, rng) > .72))
         coverage = (coverage * quiet[y0:y1, x0:x1]).astype(np.float32)
-        image[y0:y1, x0:x1] = ps._ink(image[y0:y1, x0:x1], color, coverage)
+        image[y0:y1, x0:x1] = ps.ink(image[y0:y1, x0:x1], color, coverage)
 
     # Print furniture lives in the margin, outside every line of copy.
     marks = Image.new('L', (w, h), 0)
@@ -716,27 +716,27 @@ def render_ground(plan, scale=2.0):
                 draw.ellipse([cx - 4.5 * scale, cy - 4.5 * scale, cx + 4.5 * scale, cy + 4.5 * scale],
                              outline=255, width=line)
     coverage = np.asarray(marks.filter(ImageFilter.GaussianBlur(.2 * scale)), np.float32) / 255
-    image = ps._ink(image, theme['ink'], coverage * .8)
+    image = ps.ink(image, theme['ink'], coverage * .8)
     bar = ground.get('colour_bar')
     if bar:
         size, bx, by = 9 * scale, bar[0] * scale + 22 * scale, bar[1] * scale
         for i, name in enumerate(('inkA', 'inkB', 'accent1', 'ink', 'inkA+inkB')):
             x0, y0 = int(bx + i * (size + 1.5 * scale)), int(by)
             x1, y1 = int(x0 + size), int(y0 + size * .62)
-            patch = ps._flood(y1 - y0, x1 - x0, scale, rng, .94)
+            patch = ps.flood(y1 - y0, x1 - x0, scale, rng, .94)
             for part in name.split('+'):
-                image[y0:y1, x0:x1] = ps._ink(image[y0:y1, x0:x1], theme[part], patch)
+                image[y0:y1, x0:x1] = ps.ink(image[y0:y1, x0:x1], theme[part], patch)
     image = np.clip(image * grain[..., None], 0, 1)
     return Image.fromarray((image * 255 + .5).astype(np.uint8), 'RGB')
 
 
 def render_plate(plan, scale=2.0):
     """Rasterise the paper to one transparent plate the size of the sheet."""
-    import poster_paper_stock as ps
+    from poster_paper_stock import Plate
 
     collage = plan['collage']
     size = (plan['canvas']['width'], plan['canvas']['height'])
-    plate = ps.Plate(size, scale, collage['tokens'], plan['seed'] * 977 + 1)
+    plate = Plate(size, scale, collage['tokens'], plan['seed'] * 977 + 1)
     plate.place_all(collage['pieces'])
     for mark in collage.get('strokes', ()):
         plate.draw(mark['points'], collage['tokens'][mark.get('ink', 'ink')], mark.get('width', 1.9))

@@ -529,9 +529,10 @@ def _mask(ink, height, width, scale):
 
 def render(collage, theme, seed, size=(960.0, 540.0), scale=2):
     """Rasterise a page collage to one transparent plate."""
-    import deck_paper_stock as ps
+    import paper_stock as ps
 
-    plate = ps.Plate(size, scale, theme, seed)
+    from deck_paper_stock import Plate
+    plate = Plate(size, scale, theme, seed)
     for piece in collage['pieces']:
         plate.place(piece)
     for ink in collage.get('inks', ()):

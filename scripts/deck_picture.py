@@ -49,7 +49,7 @@ def _cover(path, width, height):
 
 def riso_print(setting, width, height, theme, scale, rng):
     """Return the picture as paper with ink on it: an (H, W, 3) float array."""
-    import deck_paper_stock as ps
+    import paper_stock as ps
 
     pixels = _cover(setting['path'], width, height)
     paper = np.broadcast_to(ps.stock_colors(theme)['bone'][None, None, :], (height, width, 3)).copy()
@@ -63,12 +63,12 @@ def riso_print(setting, width, height, theme, scale, rng):
     wobble = 1 + .05 * ps.noise2(height, width, 26 * scale, rng)
     if setting['treatment'] == 'mono':
         cover = ps.halftone(height, width, dark ** .9 * wobble, 3.0, 45, scale, origin)
-        return ps._ink(paper, theme['inkA'], cover * .96)
+        return ps.ink(paper, theme['inkA'], cover * .96)
     # The second ink carries the middle of the picture; the first ink closes the shadows.
     middle = np.clip(dark / .72, 0, 1) ** 1.15 * .9
     shadow = np.clip((dark - .34) / .66, 0, 1) ** .9
-    paper = ps._ink(paper, theme['inkB'], ps.halftone(height, width, middle * wobble, 3.4, 15, scale, origin) * .92)
-    return ps._ink(paper, theme['inkA'], ps.halftone(height, width, shadow * wobble, 3.0, 45, scale, origin) * .96)
+    paper = ps.ink(paper, theme['inkB'], ps.halftone(height, width, middle * wobble, 3.4, 15, scale, origin) * .92)
+    return ps.ink(paper, theme['inkA'], ps.halftone(height, width, shadow * wobble, 3.0, 45, scale, origin) * .96)
 
 
 def mount(composer, opening, setting):

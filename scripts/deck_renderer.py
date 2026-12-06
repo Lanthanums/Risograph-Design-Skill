@@ -20,7 +20,7 @@ def _turn(shape, obj):
 
 
 def face_color(theme, stock):
-    import deck_paper_stock as ps
+    import paper_stock as ps
     tokens = dict(paper=theme.paper, ink=theme.ink)
     return ps.to_hex(ps.stock_colors(tokens).get(stock, ps.stock_colors(tokens)['bone']))
 

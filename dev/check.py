@@ -57,7 +57,6 @@ def cycles(edges):
 BASELINE = {
     "layout metric_cache riso_kit textmetrics typefit",
     "compose element_runtime elements elements_b graphic_recipes place_decor poster_legacy_compose",
-    "deck_paper_stock deck_picture",
 }
 
 

@@ -44,3 +44,13 @@ poster_editorial typesetter. Consumers import their direct dependencies. This av
 callbacks through both planners. Two cycles removed. Four tests passed. Independent
 poster-repair draft comparison matched the v5.0 plan, source, preflight, summary
 and both images byte for byte.
+
+## Paper engine
+
+All ten baseline audits passed (74 pages and 706 PNG/PPT part digests).
+Shared paper_stock owns grain, tears, halftone, masks, shadow preparation and
+compositing. The deck supplies its picture printer and full-size stroke, the poster
+keeps its quiet ground, bounded strokes and ordered parallel scheduling. This broke
+the picture cycle and removed the second raster engine. Five direct comparisons
+including all three picture treatments and nine independent checks across scales
+and worker counts matched v5.0. Six portable tests passed.
