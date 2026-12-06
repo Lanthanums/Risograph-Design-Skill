@@ -250,7 +250,9 @@ def batch_render(rows, dpi=110, *, profile=None):
     if not rows:return []
     soffice=find_soffice()
     if not soffice:raise RuntimeError('batch requires system LibreOffice')
-    work=Path(workspace('riso_batch_',state_path('render-work')))
+    parent = state_path('render-work')
+    parent.mkdir(parents=True, exist_ok=True)
+    work = Path(workspace('riso_batch_', parent))
     try:
         inputs=work/'inputs';pdfdir=work/'pdf';inputs.mkdir();pdfdir.mkdir();aliases=[]
         for i,row in enumerate(rows):
@@ -423,7 +425,6 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.batch:
         from pathlib import Path
-        state_path('render-work').mkdir(parents=True,exist_ok=True)
         result=batch_render(json.loads(Path(args.batch).read_text(encoding='utf-8-sig')),args.dpi,profile=args.profile);print(json.dumps(dict(decks=len(result),dpi=args.dpi)));return 0
     if args.system and (args.kit or args.autodiscover):ap.error('--system is exclusive with --kit and --autodiscover')
 

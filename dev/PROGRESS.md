@@ -217,3 +217,19 @@ chart checks matched the baseline. Twenty-six portable tests passed.
 - The one- and five-page unindexed cases retained the original PPTX and QA items,
   with all six embedded images now correctly located. Explicit and generated
   print manifests still undergo their original checks.
+
+## Runner orchestration and variants
+
+- Moved review assembly and report writing out of the build functions. Deck
+  review hashes the presentation and source once. Plan compilation no longer
+  rewrites normal runner arguments. One poster plan compiler and renderer option
+  function serve normal, variant and preflight paths. Preserve their exit codes.
+- Reproduced draft variants displaying stale renders even on failed columns.
+  Respect audit, autofit and explicit backend choices. Only fast system jobs can
+  use the batch optimization. On batch failure report the cause and use each
+  successful column's regular renderer once. Keep failed columns out of contact
+  sheets. Invalidate stale variant/preflight results on bad input with --out.
+- Independent review covered 17 CLI comparisons, 71 review artifacts, six
+  backend/option combinations, nine bad auxiliary requests and injected batch
+  failure. Real repair variants blocked column one as before. Columns two and
+  three now show their current drafts. Added mock-backed regression coverage.
