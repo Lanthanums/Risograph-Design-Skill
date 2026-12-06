@@ -28,7 +28,7 @@
 | Done | Bind stage reports, cache keys, current outputs and render profiles. Reproduce stale input, failed refresh and variant cases. |
 | Done | Isolate per-page random streams. Consolidate color arithmetic, measured sheet geometry and text grouping. |
 | Done | Enforce import ownership, process ownership, duplicate checks, pruned imports and cold output comparisons. |
-| Integration | Check the final tree against the release kit, isolated CLI workloads and an exported archive. See the closing record. |
+| Done | Check the final tree against the release kit, isolated CLI workloads and an exported archive. See the closing record. |
 
 ## Product decisions
 
@@ -40,7 +40,7 @@
   verification. Decide separately how to handle corrupt or obsolete human reviews
   before allowing automated repair or replacement of approval records.
 - Keep the measured print, flat, dialect and legacy layouts. Their fit objectives,
-  fallback precedence, seat of the title, emphasis and ink rounding differ.
+  fallback precedence, title placement, emphasis and ink rounding differ.
   Merging these large search functions or changing thresholds would need visual
   acceptance examples beyond the ten release fixtures. No visual policy was tuned.
 - Keep explicit renderer choice, process timeouts and the existing fallback policy.
@@ -313,3 +313,27 @@ the v5.0 release. No generated art or copy rules changed.
 - Independent review found a time-dependent ZIP timestamp in a synthetic test.
   Fixed ZipInfo metadata and repeated with a delay across timestamp boundaries.
   Python 3.12 passed offline architecture checks. Local full tests use 3.14.
+
+## Final integration record
+
+The remote main branch and peeled v5.0 tag both resolved to 310ab896785b543954e81b118d6bd022af908422.
+The verified scripts tree is 852a07c6d69656b434a9ff2538692df024365935.
+The source archive contains 143 manifest entries including 102 scripts and 32 references.
+SKILL.md, VERSION, all references, READMEs, gallery assets and requirements match
+the release. No installed copy was replaced.
+
+| Check | Result |
+| --- | --- |
+| Dependency audit | 90 modules and five cyclic components at entry. 102 modules, 426 recorded edges, zero cycles and zero duplicate bodies above the check threshold at exit. |
+| Windows test environments | All 72 tests passed on Python 3.12.15 in an isolated venv and on Python 3.14.7. The stdlib-only gate, undefined-name lint, skill validation and Git whitespace checks passed. Hosted CI was not run. |
+| Release kit | Ten fresh audit runs passed with LibreOffice. Five decks and five posters yielded 74 previews and 1,577 equal digests. All ten PPTX archives were byte-identical to v5.0. Each page retained native text objects. Rehashed all 747 reported artifact entries. |
+| Compatibility | All 15 collage-off previews also matched the archived v4.5 fixture. Two fresh-directory cache restores reported INPUT_HIT and verified 138 deck and 24 poster entries. |
+| Route isolation | The pruned deck set built and audited the 13-page picture outline and five-page legacy spec. The pruned poster set audited the repair outline and built the legacy graphic with 43 structural checks. Modern previews and PPTX parts matched v5.0. |
+| Renderer load | One isolated poster conversion timed out at 180 seconds during overlapping cold runs. Replayed the isolated workloads sequentially with a dedicated warmed profile. All four paths passed. Keep production timeouts intact and reduce parallelism on saturated hosts. |
+
+Review sheets were spot-checked, including picture treatment, charts and open
+and reversed pages. This comparison covers the named fixtures on one host.
+PowerPoint desktop and a real external Node kit were not used for the final
+visual audit. No new review approvals were issued. The remaining decisions above
+would change product behavior or require additional design evidence. Reopen the
+task pool when an input, caller or failure demonstrates a new contract.
