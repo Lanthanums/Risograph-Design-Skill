@@ -16,12 +16,14 @@ def engine_sha():
 def _path():
     from state_paths import state_path
     return state_path('font-metrics-v1.json')
-def key(kind,values,font):
-    import textmetrics as tm
-    path=tm.resolve(font[0],font[1])
-    if not path:return None
-    stat=Path(path).stat()
-    return hashlib.sha256(json.dumps([kind,values,font_sha(path,stat.st_mtime_ns,stat.st_size),tm._faces.get((font[0],bool(font[1])),0),engine_sha()],ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+def key(kind, values, path, face_index):
+    if not path:
+        return None
+    stat = Path(path).stat()
+    identity = [kind, values, font_sha(path, stat.st_mtime_ns, stat.st_size), face_index, engine_sha()]
+    return hashlib.sha256(json.dumps(identity, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
 def get(k):
     global _bank,_hits,_misses
     if _bank is None:

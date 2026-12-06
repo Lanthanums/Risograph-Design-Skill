@@ -54,3 +54,12 @@ keeps its quiet ground, bounded strokes and ordered parallel scheduling. This br
 the picture cycle and removed the second raster engine. Five direct comparisons
 including all three picture treatments and nine independent checks across scales
 and worker counts matched v5.0. Six portable tests passed.
+
+## Text measurement
+
+textmetrics owns line tokens, rich-run measurement, no-wrap padding and font face
+resolution. metric_cache takes a resolved path and index. The Venn figure now lives
+with deck marks, so common drawing primitives no longer call the fitting layer.
+The documented typefit.draw interface remains. Nine tests passed. A local comparison
+of 18 font, weight and text combinations and native Venn XML was identical. Independent
+measure_text checks covered fitting, explicit widths and missing fonts.

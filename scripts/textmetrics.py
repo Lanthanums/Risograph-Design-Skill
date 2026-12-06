@@ -24,10 +24,23 @@ code, render once for the pixel checks, and inspect representative renders for c
 import sys
 sys.dont_write_bytecode = True
 import os
+import re
 from pathlib import Path
 from functools import lru_cache
 
 from PIL import ImageFont
+
+# ------------------------------------------------------------------- text fit
+# A text box declared `wrap=False` is NOT a no-wrap box in PowerPoint: PowerPoint
+# still breaks the line at the box width, while `auto_size=NONE` keeps the frame
+# height fixed, so the overflow lands on top of whatever is below. LibreOffice
+# honours wrap=False and paints one long line, which is why the defect was
+# invisible in the preview render. Every box that must stay on one line is sized
+# from the measured line width here instead of from the design grid.
+NO_WRAP = {
+    "slack": 1.06,        # measure the renderer, then leave a little room
+    "pad_pt": 8.0,        # plus an absolute floor, for wide-and-short strings
+}
 
 # family -> candidate font files, best first. Keep to OS-shipped faces plus the
 # two Noto CJK faces the typography chain allows.
@@ -111,16 +124,22 @@ def resolve(family, bold=False):
     return found
 
 
+def resolve_face(family, bold=False):
+    """Return the resolved path and collection index together for provenance and cache keys."""
+    path = resolve(family, bold)
+    return path, _faces.get((family, bool(bold)), 0)
+
+
 def font(family, size, bold=False):
     key = (family, round(size, 1), bool(bold))
     if key not in _cache:
-        path = resolve(family, bold)
+        path, index = resolve_face(family, bold)
         if not path:
             _cache[key] = None
             return None
         try:
             _cache[key] = ImageFont.truetype(path, max(1, int(round(size))),
-                                           index=_faces.get((family,bool(bold)),0))
+                                           index=index)
         except Exception:
             _cache[key] = None
     return _cache[key]
@@ -139,7 +158,7 @@ def advance(text, family, size, bold=False, spc=0.0):
     if f is None:
         raise ValueError(f'Font not resolvable for measurement: {family!r}')
     import metric_cache as mc
-    cache_key=mc.key('advance',[text,family,size,bold,spc],(family,bold)) if len(text)>=8 else None
+    cache_key=mc.key('advance',[text,family,size,bold,spc], *resolve_face(family, bold)) if len(text)>=8 else None
     cached=mc.get(cache_key) if cache_key else None
     if cached is not None:return cached
     try:
@@ -225,6 +244,47 @@ def run_widths(runs, default_family, default_size, default_bold=False,
 
 
 
+CLOSING = set('，。！？；：、）》】」』〕〉…,.!?;:%')
+OPENING = set('（《【「『〔〈(')
+TOKEN = re.compile(r"(?:\d{1,2}:\d{2}(?:\s?[APap][Mm])?)|(?:[$£€¥￥]\s?\d[\d,.]*(?:\s?(?:USD|EUR|RMB))?|\d[\d,.]*(?:[–-]\d[\d,.]*)?\s?(?:kg|mg|km|cm|mm|ml|mL|GB|MB|kWh|Hz|°C|°F|%|公斤|千米|毫米|分钟|小时|岁|人|元|pt|g|m|L|s|h)(?![A-Za-z]))|\d+(?:[,.]\d+)*(?:[–-]\d+(?:[,.]\d+)*)?(?![A-Za-z0-9-])|[A-Za-z0-9]+(?:['’\-][A-Za-z0-9]+)*|[^\S\n]+|[^\s]")
+
+
+def units_of(paragraph):
+    units=[]
+    for token in TOKEN.findall(paragraph):
+        if units and (token[0] in CLOSING or units[-1][-1] in OPENING):
+            units[-1]+=token
+        else:units.append(token)
+    return units
+
+
+def wrap_runs(runs,width):
+    """The same word/kinsoku units with each rich run's real face and size."""
+    value=''.join(t for t,_ in runs)
+    spans=[];at=0
+    for text,opts in runs:
+        spans.append((at,at+len(text),opts));at+=len(text)
+    def slice_runs(start,end):
+        return [(value[max(start,a):min(end,b)],o) for a,b,o in spans if max(start,a)<min(end,b)]
+    def measured(start,end):
+        return sum(advance(t,o['font'],o['size'],o['bold'],o['spc']) for t,o in slice_runs(start,end))
+    output=[];start=0
+    for paragraph in value.split('\n'):
+        line=start;position=start
+        for token in units_of(paragraph):
+            end=position+len(token)
+            if value[line:position].strip() and not token.isspace() and measured(line,end)>width:
+                previous=position
+                while previous>line and value[previous-1].isspace():previous-=1
+                output.append(slice_runs(line,previous));line=position
+            if not token.isspace() and measured(line,end)>width:
+                raise ValueError(f'unbreakable rich-text token needs {measured(line,end):.1f}pt width')
+            position=end
+        output.append(slice_runs(line,position) or [('',runs[0][1])])
+        start+=len(paragraph)+1
+    return output
+
+
 def line_records(shape):
     """Measured visual lines, retaining mixed runs and explicit paragraphs."""
     tf=shape.text_frame
@@ -232,7 +292,6 @@ def line_records(shape):
     bw=shape.width.pt-tf.margin_left.pt-tf.margin_right.pt
     bh=shape.height.pt-tf.margin_top.pt-tf.margin_bottom.pt
     records=[]
-    from typefit import wrap_runs
     for p in tf.paragraphs:
         runs=[(r.text,dict(font=r.font.name or 'Georgia',size=r.font.size.pt if r.font.size else 18,
                           bold=bool(r.font.bold),spc=_spc(r))) for r in p.runs]

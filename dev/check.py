@@ -55,7 +55,6 @@ def cycles(edges):
 
 # Delete entries as each pre-existing component is broken.
 BASELINE = {
-    "layout metric_cache riso_kit textmetrics typefit",
     "compose element_runtime elements elements_b graphic_recipes place_decor poster_legacy_compose",
 }
 

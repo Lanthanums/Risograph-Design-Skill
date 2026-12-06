@@ -8,12 +8,8 @@ sys.dont_write_bytecode = True
 from dataclasses import dataclass, asdict
 import math
 from functools import lru_cache
-import re
 import textmetrics as tm
-
-CLOSING = set('，。！？；：、）》】」』〕〉…,.!?;:%')
-OPENING = set('（《【「『〔〈(')
-TOKEN = re.compile(r"(?:\d{1,2}:\d{2}(?:\s?[APap][Mm])?)|(?:[$£€¥￥]\s?\d[\d,.]*(?:\s?(?:USD|EUR|RMB))?|\d[\d,.]*(?:[–-]\d[\d,.]*)?\s?(?:kg|mg|km|cm|mm|ml|mL|GB|MB|kWh|Hz|°C|°F|%|公斤|千米|毫米|分钟|小时|岁|人|元|pt|g|m|L|s|h)(?![A-Za-z]))|\d+(?:[,.]\d+)*(?:[–-]\d+(?:[,.]\d+)*)?(?![A-Za-z0-9-])|[A-Za-z0-9]+(?:['’\-][A-Za-z0-9]+)*|[^\S\n]+|[^\s]")
+from textmetrics import NO_WRAP, TOKEN, units_of, wrap_runs
 
 
 def source_text(value):
@@ -22,15 +18,6 @@ def source_text(value):
             return ''.join(str(v[0]) for v in value)
         return '\n'.join(source_text(v) for v in value)
     return str(value)
-
-
-def _units_of(paragraph):
-    units=[]
-    for token in TOKEN.findall(paragraph):
-        if units and (token[0] in CLOSING or units[-1][-1] in OPENING):
-            units[-1]+=token
-        else:units.append(token)
-    return units
 
 
 def lines_of(value, family, size, width, bold=False, spc=0):
@@ -51,7 +38,7 @@ def _lines_cached(value, family, size, width, bold=False, spc=0):
         raise ValueError(f'font not resolvable: {family!r}')
     result = []
     for para in source_text(value).split('\n'):
-        units = _units_of(para)
+        units = units_of(para)
         current = ''
         for token in units:
             trial = current + token
@@ -64,33 +51,6 @@ def _lines_cached(value, family, size, width, bold=False, spc=0):
                 raise ValueError(f'unbreakable token {current.strip()!r} needs {tm.advance(current.strip(), family, size, bold, spc):.1f}pt width')
         result.append(current.rstrip())
     return tuple(result)
-
-
-def wrap_runs(runs,width):
-    """The same word/kinsoku units with each rich run's real face and size."""
-    value=''.join(t for t,_ in runs)
-    spans=[];at=0
-    for text,opts in runs:
-        spans.append((at,at+len(text),opts));at+=len(text)
-    def slice_runs(start,end):
-        return [(value[max(start,a):min(end,b)],o) for a,b,o in spans if max(start,a)<min(end,b)]
-    def measured(start,end):
-        return sum(tm.advance(t,o['font'],o['size'],o['bold'],o['spc']) for t,o in slice_runs(start,end))
-    output=[];start=0
-    for paragraph in value.split('\n'):
-        line=start;position=start
-        for token in _units_of(paragraph):
-            end=position+len(token)
-            if value[line:position].strip() and not token.isspace() and measured(line,end)>width:
-                previous=position
-                while previous>line and value[previous-1].isspace():previous-=1
-                output.append(slice_runs(line,previous));line=position
-            if not token.isspace() and measured(line,end)>width:
-                raise ValueError(f'unbreakable rich-text token needs {measured(line,end):.1f}pt width')
-            position=end
-        output.append(slice_runs(line,position) or [('',runs[0][1])])
-        start+=len(paragraph)+1
-    return output
 
 
 @dataclass(frozen=True)
@@ -124,7 +84,7 @@ def fit(value, family, size, width, height, *, minimum=16, bold=False,
     import metric_cache as mc
     cache_key=None
     if not callable(offset):
-        cache_key=mc.key('fit',[value,family,size,width,height,minimum,bold,ls,spc,offset],(family,bold))
+        cache_key=mc.key('fit',[value,family,size,width,height,minimum,bold,ls,spc,offset], *tm.resolve_face(family, bold))
         saved=mc.get(cache_key)
         if saved is not None:return Fit(**dict(saved,lines=tuple(saved['lines'])))
     reason = 'no candidate size'
@@ -133,7 +93,6 @@ def fit(value, family, size, width, height, *, minimum=16, bold=False,
     candidates = [requested - i * .5 for i in range(int((requested-minimum)/.5)+1)]
     if candidates[-1] > minimum + 1e-6:
         candidates.append(minimum)
-    from riso_kit import NO_WRAP
     for chosen in candidates:
         shadow = float(offset(chosen) if callable(offset) else offset or 0)
         available = (width-shadow-NO_WRAP['pad_pt']) / NO_WRAP['slack']

@@ -85,10 +85,11 @@ import artifact_io as aio
 from pathlib import Path
 import shutil
 import random
+from deck_marks import venn
 from riso_kit import (PAGE_W, PAGE_H, SAFE, MARGIN_L, MARGIN_R, FOOT_RULE_Y,
                       Theme, text, rect, oval, dashed, star4, freeform, label,
                       note, highlight, kicker, page_title, body, sticker,
-                      rule, chrome, hero, stack, venn, set_notes,
+                      rule, chrome, hero, stack, set_notes,
                       add_page, new_deck)
 
 KIND = {"ink": "ink", "inkA": "inkA", "inkB": "inkB", "ink_deep": "ink_deep",

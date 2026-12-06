@@ -545,7 +545,7 @@ def _word_spans(shape):
 
     Only single-line paragraphs are spanned precisely; multi-line boxes use
     the greedy wrap estimate, which is what the bar matcher needs."""
-    from typefit import TOKEN
+    from textmetrics import TOKEN
     spans=[]
     for record in tm.line_records(shape):
         cx=record['x']

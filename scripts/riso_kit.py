@@ -27,6 +27,7 @@ from pptx.oxml.ns import qn
 
 import make_textures as mt
 import textmetrics as tm
+from textmetrics import NO_WRAP
 
 # ------------------------------------------------------------------ geometry
 PAGE_W, PAGE_H = DECK_CANVAS.width, DECK_CANVAS.height
@@ -39,18 +40,6 @@ RULE_Y = 38.0                     # header rule
 FOOT_RULE_Y = 486.0               # footer rule
 FOOT_Y = 490.0                    # footer label top
 SAFE = DECK_CANVAS.safe
-
-# ------------------------------------------------------------------- text fit
-# A text box declared `wrap=False` is NOT a no-wrap box in PowerPoint: PowerPoint
-# still breaks the line at the box width, while `auto_size=NONE` keeps the frame
-# height fixed, so the overflow lands on top of whatever is below. LibreOffice
-# honours wrap=False and paints one long line, which is why the defect was
-# invisible in the preview render. Every box that must stay on one line is sized
-# from the measured line width here instead of from the design grid.
-NO_WRAP = {
-    "slack": 1.06,        # measure the renderer, then leave a little room
-    "pad_pt": 8.0,        # plus an absolute floor, for wide-and-short strings
-}
 
 # ------------------------------------------------------------------ fonts
 FONTS = {
@@ -858,30 +847,6 @@ def lens_points(c1, c2, r1, r2, steps=28):
 
     return arc(x1, y1, r1, i1, i2, c2, r2) + arc(x2, y2, r2, i2, i1, c1, r1)
 
-
-
-def venn(slide,c1,c2,r,theme,left_txt,right_txt,centre_txt):
-    import layout as lay
-    import typefit as tf
-    circles=[]
-    for name,c,fill,alpha in (('left',c1,theme.inkA,32),('right',c2,theme.text,14)):
-        sh=oval(slide,c[0]-r,c[1]-r,2*r,2*r,fill=fill,alpha=alpha,line=fill,lw=2)
-        sh.name=f'venn-circle[{name}]'
-        circles.append(lay.obb(sh))
-    freeform(slide,lens_points(c1,c2,r,r),fill=theme.ink_deep,alpha=88)
-    placements=(('left',left_txt,c1[0]-r*.5,r*.75,r*.70,theme.text,theme.f_body),
-                ('right',right_txt,c2[0]+r*.5,r*.75,r*.70,theme.text,theme.f_body),
-                ('centre',centre_txt,(c1[0]+c2[0])/2,r*.58,r*.55,theme.paper,theme.f_heading))
-    for role,value,cx,w,h,color,family in placements:
-        if not value:continue
-        fitted=tf.fit(value,family,18,w,h,minimum=14,bold=role=='centre',role='venn '+role)
-        shapes=tf.draw(slide,cx-w/2,c1[1]-fitted.height/2,w,fitted,theme,
-                       alignment='c',color=color,role='venn-label')
-        for sh in shapes:
-            sh.name=f'venn-label[{role}]'
-            required=circles if role=='centre' else [circles[0 if role=='left' else 1]]
-            if not all(lay.ellipse_contains(circle,glyph) for circle in required for glyph in tm.glyph_rects(sh)):
-                raise ValueError(f'venn {role}: measured glyphs do not fit the circle/intersection')
 
 
 # ------------------------------------------------------------------ deck

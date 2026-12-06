@@ -59,7 +59,7 @@ def fonts(plan):
  import textmetrics as tm
  rows=[]
  for family,bold in sorted({(o['fit']['font'],o['fit']['bold']) for o in plan.get('objects',[]) if o['kind']=='text'}):
-  path=tm.resolve(family,bold);index=tm._faces.get((family,bool(bold)),0)
+  path,index=tm.resolve_face(family,bold)
   rows.append(dict(family=family,bold=bold,path=path,face_index=index,**(font_details(path,index) if path else dict(version='UNRESOLVED',sha256=None))))
  return rows
 
