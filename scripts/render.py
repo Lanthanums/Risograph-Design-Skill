@@ -24,7 +24,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
-import hashlib
+from artifact_io import sha
 sys.dont_write_bytecode = True
 from runtime import prepare
 if __name__ == "__main__":
@@ -209,9 +209,13 @@ def to_pdf(route, deck, outdir, *, profile=None):
 
 START_FLAGS=['--headless','--norestore','--nolockcheck','--nologo','--nodefault','--nofirststartwizard']
 
-def prepare_profile(requested=None):
+def profile_path(requested=None):
     from pathlib import Path
-    profile = Path(requested or os.environ.get('RISO_RENDER_PROFILE') or state_path('lo-profile')).resolve()
+    return Path(requested or os.environ.get('RISO_RENDER_PROFILE') or state_path('lo-profile')).resolve()
+
+
+def prepare_profile(requested=None):
+    profile = profile_path(requested)
     user=profile/'user';user.mkdir(parents=True,exist_ok=True)
     config=user/'registrymodifications.xcu'
     if not config.exists():
@@ -231,6 +235,13 @@ def profile_lock(profile):
     try:
         os.write(fd,str(os.getpid()).encode());os.close(fd);yield
     finally:lock.unlink(missing_ok=True)
+
+def render_metadata(deck, route, dpi, pngs, **extra):
+    """Bind rendered pages in publication order to the exact saved presentation."""
+    hashes = {p.name: sha(p) for p in pngs}
+    return dict(source_sha256=sha(deck), route=route, dpi=dpi, pages=list(hashes),
+                **extra, png_hashes=hashes)
+
 
 def batch_render(rows, dpi=110, *, profile=None):
     """One soffice process for independent PPTX inputs, including equal basenames."""
@@ -266,7 +277,8 @@ def batch_render(rows, dpi=110, *, profile=None):
             from run_manifest import fonts
             style=read_style(row['deck']);plans=[style['poster']['art_direction']] if style.get('poster',{}).get('art_direction') else [r['plan'] for r in style.get('evidence_pages',[])]
             font_hashes={r['path']:r['sha256'] for p in plans for r in fonts(p) if r.get('path')}
-            metadata=dict(source_sha256=hashlib.sha256(Path(row['deck']).read_bytes()).hexdigest(),route=route[0],dpi=dpi,pages=[p.name for p in pngs],batch=True,renderer_script_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),font_hashes=font_hashes,png_hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in pngs})
+            metadata = render_metadata(row['deck'], route[0], dpi, pngs, batch=True,
+                                       renderer_script_sha256=sha(__file__), font_hashes=font_hashes)
             (out/'render.json').write_text(json.dumps(metadata,indent=2),encoding='utf-8');results.append(metadata)
         return results
     finally:shutil.rmtree(work,ignore_errors=True)
@@ -489,9 +501,8 @@ def main(argv=None):
         for png in pngs:
             with Image.open(png) as img:img.verify()
         metadata=Path(work)/'render.json'
-        metadata.write_text(json.dumps({'source_sha256':hashlib.sha256(Path(source).read_bytes()).hexdigest(),
-                                       'route':'soffice+png' if direct else route[0],'dpi':args.dpi,
-                                       'pages':[p.name for p in pngs],'png_hashes':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in pngs}},indent=2),encoding='utf-8')
+        record = render_metadata(source, 'soffice+png' if direct else route[0], args.dpi, pngs)
+        metadata.write_text(json.dumps(record, indent=2), encoding='utf-8')
         # Publish only complete, verified outputs. Never delete a user-selected
         # directory recursively, and never leave partial conversion files there.
         Path(out).mkdir(parents=True,exist_ok=True)

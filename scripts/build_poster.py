@@ -220,8 +220,8 @@ def build(spec,out_path,base_dir=None):
                          infile=str(source),max_dim=1600,cells=96,
                          out=image_path,format='png',quality=90))
         image_record={'treatment':'duotone_halftone',
-                       'source_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),
-                       'sha256':hashlib.sha256(Path(image_path).read_bytes()).hexdigest()}
+                       'source_sha256':aio.sha(source),
+                       'sha256':aio.sha(Path(image_path))}
     prs=rk.new_deck(canvas)
     slide=rk.add_page(prs,str(bg_path))
     slide.shapes[0].name='riso-paper[background]'

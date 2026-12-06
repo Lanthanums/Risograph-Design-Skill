@@ -131,3 +131,70 @@ assert not set(sys.modules) & {'PIL', 'numpy', 'pptx', 'pymupdf'}
                 self.assertIsNone(metric_cache.get("f", decode=Fit.from_record))
             metric_cache.put("f", fit.to_dict())
             self.assertEqual(metric_cache.get("f", decode=Fit.from_record), fit)
+
+    def test_doctor_rejects_a_previous_renderer(self):
+        import doctor
+        binary = self.root / "office.exe"
+        binary.write_bytes(b"first")
+        env = self.root / "env.json"
+        route = ["soffice+fitz", str(binary), None]
+        record = dict(ready=True, ready_render=True, renderer_route=route, soffice=str(binary),
+                      interpreter=sys.executable, dependencies={}, state_dir=str(doctor.state_dir()),
+                      profile_path=str(render.profile_path()),
+                      engine_version=doctor.engine_version(), probe_code_hash="same",
+                      renderer_version=doctor.renderer_version(binary),
+                      binaries=render_cache.binary_stamps(route[1:]))
+        write_json(env, record)
+        def check():
+            return doctor._verified_probe(env, SCRIPTS.parent, {}, "same")
+        with patch.object(render, "pick_route", return_value=route), patch.object(
+                render, "find_soffice", return_value=str(binary)):
+            self.assertEqual(check(), record)
+            write_json(env, dict(record, ready=False))
+            self.assertIsNone(check())
+            write_json(env, record)
+            with patch.dict(os.environ, RISO_RENDER_PROFILE=str(self.root / "alternate")):
+                self.assertIsNone(check())
+            binary.write_bytes(b"replacement")
+            self.assertIsNone(check())
+        with patch.object(render, "pick_route", side_effect=ValueError("missing renderer")):
+            self.assertIsNone(check())
+
+    def test_render_metadata_preserves_order_and_page_hashes(self):
+        source = self.root / "file.pptx"
+        source.write_bytes(b"deck")
+        images = [self.root / name for name in ("page-0002.png", "page-0001.png")]
+        for image in images:
+            image.write_bytes(image.name.encode())
+        result = render.render_metadata(source, "kit", 72, iter(images), batch=True)
+        self.assertEqual(result["pages"], [p.name for p in images])
+        self.assertEqual(result["source_sha256"], sha(source))
+        self.assertEqual(result["png_hashes"], {p.name: sha(p) for p in images})
+        self.assertTrue(result["batch"])
+
+    def test_doctor_cache_uses_the_expanded_output(self):
+        import doctor
+        with patch.object(render, "pick_route", return_value=None):
+            doctor.inspect("~/probe/out")
+        self.assertTrue((self.root / "probe" / "out" / "doctor-report.json").is_file())
+        self.assertTrue((self.root / "probe" / ".riso-state" / "env.json").is_file())
+
+    def test_doctor_refresh_uses_an_empty_kit_destination(self):
+        import doctor
+        from PIL import Image
+
+        def convert(route, deck, directory):
+            path = Path(directory) / "probe.pdf"
+            path.parent.mkdir()
+            path.write_bytes(b"%PDF-")
+            return str(path), {}
+
+        def raster(route, pdf, directory, dpi):
+            path = Path(directory)
+            path.mkdir(exist_ok=False)
+            Image.new("RGB", (144, 144), "black").save(path / "page-0001.png")
+
+        with patch.object(render, "to_pdf", side_effect=convert), patch.object(render, "render_pdf", side_effect=raster):
+            for _ in range(2):
+                self.assertEqual(doctor._probe(("kit", "node", "cli"), self.root), "PASS")
+        self.assertTrue((self.root / "renderer-probe/png/page-0001.png").is_file())

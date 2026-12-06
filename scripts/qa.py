@@ -15,7 +15,6 @@ Exit code is non-zero if anything fails.
 """
 import argparse
 import glob
-import hashlib
 import json
 import os
 import re
@@ -719,8 +718,7 @@ def preview_problem(deck, directory):
         try:
             with open(provenance,encoding='utf-8') as fh:
                 data=json.load(fh)
-            with open(deck,'rb') as fh:
-                digest=hashlib.sha256(fh.read()).hexdigest()
+            digest = aio.sha(deck)
             if data.get('source_sha256') != digest:
                 return 'preview source hash does not match the PPTX; re-render this artifact'
         except (OSError,ValueError) as exc:

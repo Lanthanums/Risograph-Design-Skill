@@ -46,7 +46,7 @@ def identity(deck, options, font_rows=None):
     rows = presentation_fonts(deck) if font_rows is None else font_rows
     return dict(schema=1, pptx_sha256=sha(deck),
                 pdf_name=Path(deck).stem if args.keep_pdf else None,
-                options=vars(args), route=route, binaries=binaries,
+                options=vars(args), route=route, binaries=binaries, profile_path=str(render.profile_path()),
                 renderer_version=renderer_version(render.find_soffice()),
                 raster_version=raster,
                 code={name: sha(Path(__file__).with_name(name)) for name in

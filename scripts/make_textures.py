@@ -34,6 +34,7 @@ projection size. JPEG is therefore the default.
 """
 import argparse
 import hashlib
+from artifact_io import sha
 import json
 import math
 import os
@@ -700,7 +701,7 @@ def cmd_selftest(args):
     # 2. no duplicate textures at any length
     out2 = os.path.join(tmp, "seq")
     quiet(cmd_bg, _bg_ns(out2, 12, seed=7))
-    hashes = [hashlib.sha256(open(os.path.join(out2, f"bg{i}.png"), "rb").read()).hexdigest()
+    hashes = [sha(os.path.join(out2, f"bg{i}.png"))
               for i in range(1, 13)]
     check("12-page deck has no duplicate page texture", len(set(hashes)) == 12,
           f"{len(set(hashes))}/12 unique")
@@ -709,8 +710,8 @@ def cmd_selftest(args):
     quiet(cmd_bg, _bg_ns(tmp + "/grow6", 6, seed=7))
     quiet(cmd_bg, _bg_ns(tmp + "/grow8", 8, seed=7))
     same = all(
-        hashlib.sha256(open(os.path.join(tmp + "/grow6", f"bg{i}.png"), "rb").read()).hexdigest()
-        == hashlib.sha256(open(os.path.join(tmp + "/grow8", f"bg{i}.png"), "rb").read()).hexdigest()
+        sha(os.path.join(tmp + "/grow6", f"bg{i}.png"))
+        == sha(os.path.join(tmp + "/grow8", f"bg{i}.png"))
         for i in range(1, 7))
     check("growing the deck does not re-texture earlier pages", same)
 

@@ -4,7 +4,6 @@ Coordinates are derived from canvas, roles and measured content; no sample art.
 The JSON plan is the drawing contract, including explicit overlap pairs.
 """
 import copy
-import hashlib
 import itertools
 import json
 import math
@@ -444,7 +443,7 @@ def build(spec,out_path,plan=None):
             plate_job=pool.submit(lambda:poster_collage.render_plate(p,scale).image().save(plate,compress_level=6))
             ground_job.result();plate_job.result()
         plates['collage-plate']=plate
-        collage_record=dict(file=plate.name,bytes=plate.stat().st_size,sha256=hashlib.sha256(plate.read_bytes()).hexdigest(),
+        collage_record=dict(file=plate.name,bytes=plate.stat().st_size,sha256=aio.sha(plate),
                             pieces=[dict(id=q['id'],role=q['role'],rect=q['rect'],stock=q.get('stock','bone'),rotation=q.get('rotation',0)) for q in p['collage']['pieces']])
     else:
         bg=media/'bg1.png';bg.write_bytes(paper_bytes(canvas.width,canvas.height,inks['paper'],spec.get('meta',{}).get('seed',1),p.get('dialect','swiss')))
@@ -460,7 +459,7 @@ def build(spec,out_path,plan=None):
     if p.get('version') in ('3.5','3.6','3.7','3.8') or p.get('dialect','swiss')!='swiss':
         for color in sorted({o.get(k) for o in p['objects'] for k in ('color','fill','line') if o.get(k)}):
             if color not in tokens.values():tokens['derived-'+str(len(tokens))]=color
-    manifest={'tokens':tokens,'pages':[{'page':1,'file':bg.name,'reversed':False,'sha256':hashlib.sha256(bg.read_bytes()).hexdigest()}],'total_bytes':bg.stat().st_size}
+    manifest={'tokens':tokens,'pages':[{'page':1,'file':bg.name,'reversed':False,'sha256':aio.sha(bg)}],'total_bytes':bg.stat().st_size}
     if collage_record:
         manifest['pages'][0]['paper_plate']=collage_record;manifest['total_bytes']+=collage_record['bytes']
     (media/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')

@@ -179,3 +179,17 @@ chart checks matched the baseline. Twenty-six portable tests passed.
   Confirmed both steps with Node and a recording kit stub plus a real system
   conversion. Four real draft pairs restored correctly. Misplaced entries made
   no output. Tests cover both subprocess and in-process state.
+
+## Renderer diagnostics and provenance
+
+- A warm doctor report previously claimed success after the configured executable
+  became invalid. Verify the binding, profile, binaries, state directory, package
+  and last success. Probe in a fresh destination before publishing the sample.
+  Use the same expanded output path for reading and writing diagnostic state.
+- Share metadata construction for batch, PDF and direct conversion. File inputs
+  now use artifact_io.sha. Embedded bytes and compound engine keys retain their
+  own serialization. Historical metadata matched on all ten cases.
+- Verified profile isolation in direct, fallback, batch, calibration and PDF paths.
+  Seven recording-kit runs covered warm hits, repeated refresh, failed profiles
+  and repaired package files. Real LibreOffice produced a nonblank 144 px probe.
+  Added tests for invalidation and ordered hashes from a single-pass iterator.

@@ -108,7 +108,7 @@ def _renderers(options):
         for name in (node, kit):
             if name and Path(name).is_file():
                 configured[str(Path(name).resolve())] = sha(name)
-    return renderer, build, configured
+    return renderer, build, configured, str(render.profile_path())
 
 
 def key(inputs, options):
@@ -117,7 +117,7 @@ def key(inputs, options):
     code = pipeline_code(root, artifact)
     code["VERSION"] = (root.parent / "VERSION").read_text().strip()
     assets = _asset_hashes(inputs, artifact)
-    renderer, build, configured = _renderers(options)
+    renderer, build, configured, profile_path = _renderers(options)
     from importlib.metadata import version, PackageNotFoundError
 
     packages = {}
@@ -141,6 +141,7 @@ def key(inputs, options):
         environment=environment,
         renderer=renderer,
         renderer_build=build,
+        profile_path=profile_path,
         configured_renderer=configured,
         fonts=catalog_stamp(),
         python=sys.version,
