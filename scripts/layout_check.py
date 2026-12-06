@@ -110,27 +110,8 @@ def _measured_lines(shape):
 
 def _clusters(rects, gap=36.0):
     """Union-find clustering of rects whose bboxes come within `gap`."""
-    n = len(rects)
-    parent = list(range(n))
-
-    def find(i):
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    def union(i, j):
-        parent[find(i)] = find(j)
-
-    for i in range(n):
-        a = lay.inflate(rects[i], gap / 2.0)
-        for j in range(i + 1, n):
-            if lay.intersection(a, lay.inflate(rects[j], gap / 2.0)):
-                union(i, j)
-    groups = {}
-    for i in range(n):
-        groups.setdefault(find(i), []).append(i)
-    return list(groups.values())
+    padded = [lay.inflate(r, gap / 2.0) for r in rects]
+    return lay.connected_groups(padded, lay.intersection)
 
 
 def _largest_empty(occupied, pad=0.0, canvas=None):

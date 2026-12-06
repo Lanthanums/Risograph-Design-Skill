@@ -276,3 +276,14 @@ are outside the documented flat scripts convention and need scripts on sys.path.
 Independent comparison matched 65,536 overprints, 256 gray values, 4,000 color
 samples, 23,376 panel choices, 20,454 underprints and both texture commands.
 All 1,075 release baseline color and texture probes matched.
+
+## Sheet and overlap geometry
+
+collage_pieces measures joined-line segments, highlight locations and list rows.
+The six-word deck and seven-word poster limits, authored overrides, padding, ink
+and opacity remain separate. layout now owns ordered connected components. The
+only layer_groups caller, qa, migrated from textmetrics. Nearby decorations and
+matching misregistration plates use different predicates. Independent review
+matched text groups on all 74 pages, 222 geometry cases, 93 sheet samples, 13
+span XML outputs, five posters and 33 highlights. Another 1,250 probes matched
+the v5.0 release. No generated art or copy rules changed.

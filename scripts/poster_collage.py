@@ -6,15 +6,14 @@ sheet itself: two spot-ink fields, a paper scene in the masthead, crop marks
 and a colour bar. Paper is rendered by ``poster_paper_stock`` into one
 transparent plate above the printed ground. Copy and data marks stay native.
 """
-from collage_pieces import EDGE_SETS, PaperLayers, add_marks, _family, inflate, meets, union
+from collage_pieces import (EDGE_SETS, PaperLayers, add_marks, _family, inflate, meets, union,
+                            closing_phrase, highlight_runs, row_bounds)
 import copy
 import math
-import re
 
 CHARTS = ('bar-compare', 'bar-vertical', 'line-chart', 'ring', 'stacked-bar', 'pictogram-row')
 DIAGRAMS = ('step-flow', 'timeline', 'before-after', 'versus')
 FIGURES = ('stat-tile', 'big-number', 'stat-row')
-TAIL = re.compile(r'(?::\s+|\s+[—–]\s+)([^:—–]+?)[.!?]?$')
 
 
 def tokens(ink):
@@ -288,25 +287,11 @@ def _emphasis(module_text, wanted):
     """The phrase a highlighter marks: authored, or the close of a statement."""
     if wanted and wanted in module_text:
         return wanted
-    match = TAIL.search(module_text.strip())
-    if match and 2 <= len(match[1].split()) <= 7:
-        return match[1].strip()
-    return None
-
-
-def _segments(lines, start, end):
-    pieces, at = [], 0
-    for index, line in enumerate(lines):
-        a, b = max(start, at), min(end, at + len(line))
-        if a < b:
-            pieces.append((index, a - at, b - at))
-        at += len(line) + 1
-    return pieces
+    return closing_phrase(module_text, max_words=7)
 
 
 def _furnish(piece, members, emphasis=None):
     """Print structure on a reading face: a column head, ledger lines, a highlighter."""
-    import textmetrics as tm
     texts = [ob for ob in members if ob['kind'] == 'text']
     if not texts:
         return
@@ -314,14 +299,7 @@ def _furnish(piece, members, emphasis=None):
     width = piece['rect'][2] - ox
     left = min(ob['rect'][0] for ob in texts) - ox
     top = min(ob['rect'][1] for ob in texts) - oy
-    rows = {}
-    for ob in texts:
-        match = re.search(r'visual_data\.items\.(\d+)\.|-nav-(\d+)$', ob['id'])
-        if match:
-            key = int(match[1] if match[1] is not None else match[2])
-            box = rows.setdefault(key, [ob['rect'][1], ob['rect'][3]])
-            box[0], box[1] = min(box[0], ob['rect'][1]), max(box[1], ob['rect'][3])
-    ordered = sorted(rows.values())
+    ordered = row_bounds(texts)
     hairs = []
     for (_, bottom), (next_top, _) in zip(ordered, ordered[1:]):
         if next_top - bottom >= 7:
@@ -336,16 +314,12 @@ def _furnish(piece, members, emphasis=None):
         swipes = []
         for ob in texts:
             fit = ob['fit']
-            joined = ' '.join(fit['lines'])
-            at = joined.find(' '.join(emphasis.split()))
+            phrase = ' '.join(emphasis.split())
+            at = ' '.join(fit['lines']).find(phrase)
             if at < 0:
                 continue
-            for index, a, b in _segments(fit['lines'], at, at + len(' '.join(emphasis.split()))):
-                line = fit['lines'][index]
-                x0 = ob['rect'][0] - ox + .5 + tm.advance(line[:a], fit['font'], fit['size'], fit['bold'])
-                x1 = ob['rect'][0] - ox + .5 + tm.advance(line[:b], fit['font'], fit['size'], fit['bold'])
-                y0 = ob['rect'][1] - oy + index * fit['pitch']
-                swipes.append([x0 - 4, y0 + fit['pitch'] * .2, x1 + 5, y0 + fit['pitch'] * .95])
+            for x0, x1, y, pitch in highlight_runs(ob, at, at + len(phrase), ox, oy):
+                swipes.append([x0 - 4, y + pitch * .2, x1 + 5, y + pitch * .95])
             break
         add_marks(piece, 'accent1', swipes, .85, rough=True)
 

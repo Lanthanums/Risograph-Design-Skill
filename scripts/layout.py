@@ -264,3 +264,43 @@ def best_text_band(rects, height, top, bottom, x0, x1, step=4.0):
             best, best_y = free, y
         y += step
     return best_y, best
+
+
+def connected_groups(items, matches):
+    """Return connected index sets in input order, retaining isolated items."""
+    n = len(items)
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, a in enumerate(items):
+        for j in range(i + 1, n):
+            if matches(a, items[j]):
+                parent[find(j)] = find(i)
+    groups = {}
+    for i in range(n):
+        groups.setdefault(find(i), []).append(i)
+    return list(groups.values())
+
+
+def layer_groups(texts, pad=16.0):
+    """Group misregistered copies of the same string.
+
+    A three-layer title is the same words drawn two or three times, offset by a
+    few points. Those copies legitimately overlap; treating them as a collision
+    makes every stack look like a defect. Returns a list of index groups.
+    """
+    def matches(a, b):
+        if a["text"] != b["text"] or len(a["text"]) < 1:
+            return False
+        if not any('riso-layer[' in t['shape'].name for t in (a, b)):
+            return False
+        styles = [tuple((r.font.name, r.font.size, bool(r.font.bold))
+                        for p in t['shape'].text_frame.paragraphs for r in p.runs) for t in (a, b)]
+        return styles[0] == styles[1] and max(abs(a["rect"][k] - b["rect"][k]) for k in range(4)) <= pad
+
+    return connected_groups(texts, matches)

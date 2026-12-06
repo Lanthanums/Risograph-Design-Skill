@@ -1,6 +1,7 @@
 """Seeded construction of layered paper pieces. Route composers own placement and inks."""
 from hashlib import sha256
 import random
+import re
 
 def inflate(r, dx, dy=None):
     dy = dx if dy is None else dy
@@ -25,6 +26,54 @@ EDGE_SETS = (
 
 def _family(name):
     return name.split('-')[0]
+
+
+TAIL = re.compile(r'(?::\s+|\s+[—–]\s+)([^:—–]+?)[.!?]?$')
+
+
+def closing_phrase(text, max_words):
+    """The closing phrase after a colon or dash, when it is short enough."""
+    match = TAIL.search(text.strip())
+    if match and 2 <= len(match[1].split()) <= max_words:
+        return match[1].strip()
+    return None
+
+
+def segments(lines, start, end):
+    """Split [start, end) of the joined lines into (line, from, to) pieces."""
+    pieces, at = [], 0
+    for index, line in enumerate(lines):
+        a, b = max(start, at), min(end, at + len(line))
+        if a < b:
+            pieces.append((index, a - at, b - at))
+        at += len(line) + 1
+    return pieces
+
+
+def row_bounds(texts):
+    """Collect each list row once, including separate numeral and label boxes."""
+    rows = {}
+    for ob in texts:
+        match = re.search(r'visual_data\.items\.(\d+)\.|-nav-(\d+)$', ob['id'])
+        if match:
+            key = int(match[1] if match[1] is not None else match[2])
+            box = rows.setdefault(key, [ob['rect'][1], ob['rect'][3]])
+            box[0], box[1] = min(box[0], ob['rect'][1]), max(box[1], ob['rect'][3])
+    return sorted(rows.values())
+
+
+def highlight_runs(ob, start, end, ox, oy):
+    """Measure the covered interval on each line in local sheet coordinates."""
+    import textmetrics as tm
+
+    fit = ob['fit']
+    for index, a, b in segments(fit['lines'], start, end):
+        line = fit['lines'][index]
+        x = ob['rect'][0] - ox + .5
+        x0 = x + tm.advance(line[:a], fit['font'], fit['size'], fit['bold'])
+        x1 = x + tm.advance(line[:b], fit['font'], fit['size'], fit['bold'])
+        y = ob['rect'][1] - oy + index * fit['pitch']
+        yield x0, x1, y, fit['pitch']
 
 
 def add_marks(piece, ink, rects, opacity=1.0, rough=False):

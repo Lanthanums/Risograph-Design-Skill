@@ -5,6 +5,10 @@ import unittest
 from PIL import Image
 
 import check
+import collage_pieces
+import deck_sheet_type
+import layout
+import layout_check
 from artifact_io import sha
 from collage_pieces import add_marks
 import deck_collage
@@ -116,3 +120,28 @@ class VisualContracts(unittest.TestCase):
         self.assertEqual(piece["print"], [dict(kind="image"),
             dict(kind="marks", ink="inkB", rects=[[1.12, 2, 3, 4.68]], opacity=.45, rough=True)])
         self.assertEqual(len(prior), 1)
+
+    def test_sheet_lines_keep_route_specific_emphasis_limits(self):
+        clause = "one two three four five six seven"
+        sentence = "At noon: " + clause + "."
+        self.assertIsNone(deck_sheet_type.auto_emphasis(sentence))
+        self.assertEqual(poster_collage._emphasis(sentence, None), clause)
+        self.assertEqual(poster_collage._emphasis(sentence, "noon"), "noon")
+        self.assertEqual(collage_pieces.segments(["red ink", "over", "blue"], 4, 14),
+                         [(0, 4, 7), (1, 0, 4), (2, 0, 1)])
+        objects = [dict(id="m-nav-2", rect=[0, 40, 10, 45]),
+                   dict(id="visual_data.items.2.label", rect=[12, 42, 30, 53]),
+                   dict(id="m-nav-1", rect=[0, 10, 10, 18])]
+        self.assertEqual(collage_pieces.row_bounds(objects), [[10, 18], [40, 53]])
+
+    def test_geometry_connects_chains_but_ink_requires_matching_text_and_layers(self):
+        from types import SimpleNamespace
+        boxes = [[x, 0, x + 10, 10] for x in (0, 45, 12, 24)]
+        self.assertEqual(layout_check._clusters(boxes, 3), [[0, 2, 3], [1]])
+        shape = SimpleNamespace(name="riso-layer[1]", text_frame=SimpleNamespace(paragraphs=[]))
+        texts = [dict(text="press", rect=box, shape=shape) for box in boxes]
+        self.assertEqual(layout.layer_groups(texts, 12), [[0, 2, 3], [1]])
+        texts[2]["text"] = "ink"
+        self.assertEqual(layout.layer_groups(texts, 12), [[0], [1], [2], [3]])
+        shape.name = "ordinary"
+        self.assertEqual(layout.layer_groups(texts, 100), [[0], [1], [2], [3]])

@@ -262,7 +262,7 @@ def geometry_checks(rep, slide, i, args, canvas=None):
                     "poster text respects safe/trim policy", t['text'][:24], i)
     # text must not sit on top of unrelated text (`layer_groups` first folds the
     # misregistered copies of one title into a single unit)
-    for group in tm.layer_groups(texts):
+    for group in lay.layer_groups(texts):
         head = texts[group[0]]
         for j, other in enumerate(texts):
             if j in group:
