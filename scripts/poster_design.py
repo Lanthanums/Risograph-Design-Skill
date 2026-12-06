@@ -1,6 +1,5 @@
 """Shared poster vocabulary, source roles and art direction primitives."""
-import hashlib
-import json
+from artifact_io import digest
 
 import typefit as tf
 
@@ -19,9 +18,6 @@ INKS = {
     'plum-ochre': {'main':['65385C','AA7135'],'accent':'C6D958','paper':'F4EEE4','body':'29232A'},
     'teal-coral': {'main':['166267','B94E61'],'accent':'EECF62','paper':'F0EFE1','body':'172E31'},
 }
-
-def digest(value):
-    return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
 
 def rgb(h):
     return tuple(int(h.lstrip('#')[i:i+2],16) for i in (0,2,4))

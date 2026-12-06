@@ -118,3 +118,16 @@ Independent review found two accidental reads of deck-only data on the poster pa
 Both now have regressions. The two profile CLIs and 136 comparisons covering
 profiles, annotations, valid and altered plans, compiled output and saved native
 chart checks matched the baseline. Twenty-six portable tests passed.
+
+## Source ledger and copy contracts
+
+- Moved inventory, lossless migration, source and module validation, annotation and
+  outline serialization into plan_ledger. A separate compiler per route keeps
+  storyboard ordering, visible copy fields and infographic budgets independent.
+  Both compilers and poster design use artifact_io for canonical UTF-8 JSON digests.
+- Matched 136 v5 comparisons and 527 independent checks including adaptation
+  thresholds, nested copy, malformed plans and saved files. Legacy CLI and
+  storyboard exports matched. Added four portable contract tests.
+- Pending product decision. The historical generic --target deck with --annotate
+  and --to-spec can reject a verbatim classic spec on evidence_basis. The old and
+  new CLI agree. Keep strict provenance and the dedicated deck compiler.

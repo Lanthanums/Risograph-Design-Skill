@@ -1,6 +1,7 @@
 """Bounded persistent font/fit measurements; optional cache failure is harmless."""
 import atexit,hashlib,json,os
 from pathlib import Path
+from artifact_io import digest, sha
 from functools import lru_cache
 
 _bank=None;_dirty=False;_hits=0;_misses=0;_enabled=False
@@ -8,7 +9,7 @@ def enable():
     global _enabled
     _enabled=True
 @lru_cache(maxsize=64)
-def font_sha(path,stamp,size):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+def font_sha(path,stamp,size):return sha(path)
 @lru_cache(maxsize=1)
 def engine_sha():
     root=Path(__file__).parent
@@ -21,7 +22,7 @@ def key(kind, values, path, face_index):
         return None
     stat = Path(path).stat()
     identity = [kind, values, font_sha(path, stat.st_mtime_ns, stat.st_size), face_index, engine_sha()]
-    return hashlib.sha256(json.dumps(identity, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    return digest(identity)
 
 
 def get(k):
