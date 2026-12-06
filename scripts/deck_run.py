@@ -170,7 +170,7 @@ def run(args):
             spec, report = timed("compile", lambda: compile_plan(plan, require_storyboard=require_storyboard))
             content_plan = plan_path
             status["content_plan"] = (
-                dict(skipped=True, reason="explicit --skip-plan compatibility escape")
+                gate(spec, plan_path, skip=True)
                 if args.skip_plan
                 else report
             )

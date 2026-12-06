@@ -1,6 +1,10 @@
 """Source inventory and two-way provenance checks shared by both plan compilers."""
 
 import copy
+import json
+import os
+import shlex
+import sys
 import re
 from pathlib import Path
 
@@ -480,3 +484,56 @@ def save(plan, path, *, text):
         f"- {r['atom']}: {r['status']} → {r.get('into', [])} ({r.get('reason', '')})" for r in plan["ledger"]
     ]
     path.with_suffix(".md").write_text("\n".join(lines), encoding="utf-8")
+
+
+SKIP_REASON = "explicit --skip-plan compatibility escape"
+
+
+def _command(script, *args):
+    parts = [sys.executable, str(Path(script).resolve()), *map(str, args)]
+    if os.name == "nt":
+        return "& " + " ".join("'" + s.replace("'", "''") + "'" for s in parts)
+    return shlex.join(parts)
+
+
+def load_required(plan_path, source_path, target, script):
+    if not plan_path:
+        repair = _command(
+            script,
+            "--from-spec",
+            source_path or "INPUT.json",
+            "--target",
+            target,
+            "--out",
+            "content-plan.json",
+            "--to-spec",
+            "planned-spec.json",
+        )
+        raise ValueError(
+            "Stage 0 required. Run "
+            + repair
+            + "; then use --spec planned-spec.json --content-plan content-plan.json. Legacy escape: --skip-plan"
+        )
+    return json.loads(Path(plan_path).read_text(encoding="utf-8-sig"))
+
+
+def verify_binding(spec, plan, report, plan_path, script):
+    """Verify the legacy plan and compiled copy after route-specific lint."""
+    if not report["ok"]:
+        raise ValueError(
+            "Stage 0 lint failed:\n"
+            + "\n".join(report["errors"])
+            + "\nRecheck: "
+            + _command(script, "--plan", plan_path, "--lint")
+        )
+    binding = spec.get("content_plan", {})
+    if binding.get("plan_sha256") != digest(plan) or binding.get("output_sha256") != digest(
+        spec.get("content", spec.get("pages"))
+    ):
+        raise ValueError(
+            "Stale/unbound content plan. Reconvert: "
+            + _command(script, "--plan", plan_path, "--to-spec", "planned-spec.json")
+        )
+    if spec.get("evidence") and spec["evidence"] != {**report["evidence"], "legacy": "evidence" not in plan}:
+        raise ValueError("Stale/unbound evidence profile")
+    return report

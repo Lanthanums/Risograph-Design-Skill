@@ -251,26 +251,15 @@ def save(plan, path):
 def gate(spec,plan_path,skip=False,source_path=None,*,require_storyboard=False):
     if skip and require_storyboard:
         raise ValueError('--skip-plan cannot be combined with --require-storyboard')
-    if skip:return dict(skipped=True,reason='explicit --skip-plan compatibility escape')
-    import sys,os,shlex
-    def command(*args):
-        parts=[sys.executable,str(Path(__file__).resolve()),*map(str,args)]
-        return '& '+' '.join("'"+s.replace("'","''")+"'" for s in parts) if os.name=='nt' else shlex.join(parts)
-    repair=command('--from-spec',source_path or 'INPUT.json','--target','deck','--out','content-plan.json','--to-spec','planned-spec.json')
-    if not plan_path:raise ValueError('Stage 0 required. Run '+repair+'; then use --spec planned-spec.json --content-plan content-plan.json. Legacy escape: --skip-plan')
-    plan=json.loads(Path(plan_path).read_text(encoding='utf-8-sig'))
+    if skip:
+        return dict(skipped=True, reason=ledger.SKIP_REASON)
+    plan = ledger.load_required(plan_path, source_path, 'deck', __file__)
     if _uses_storyboard(plan) or 'storyboard' in spec or require_storyboard:
         compiled, report = compile_plan(plan, require_storyboard=True)
         if compiled != spec:
             raise ValueError('Stale/unbound storyboard spec. Recompile the content plan.')
         return report
-    report=lint(plan)
-    if not report['ok']:raise ValueError('Stage 0 lint failed:\n'+'\n'.join(report['errors'])+'\nRecheck: '+command('--plan',plan_path,'--lint'))
-    binding=spec.get('content_plan',{})
-    if binding.get('plan_sha256')!=digest(plan) or binding.get('output_sha256')!=digest(spec.get('content',spec.get('pages'))):
-        raise ValueError('Stale/unbound content plan. Reconvert: '+command('--plan',plan_path,'--to-spec','planned-spec.json'))
-    if spec.get('evidence') and spec['evidence']!={**report['evidence'],'legacy':'evidence' not in plan}:raise ValueError('Stale/unbound evidence profile')
-    return report
+    return ledger.verify_binding(spec, plan, lint(plan), plan_path, __file__)
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)

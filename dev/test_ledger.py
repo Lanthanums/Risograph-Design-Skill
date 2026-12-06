@@ -55,3 +55,39 @@ class LedgerTests(unittest.TestCase):
                 outline = path.with_suffix(".md").read_text(encoding="utf-8")
                 self.assertEqual("Ink\nStudio" in outline, route is deck)
                 self.assertIn("## Coverage ledger", outline)
+
+    def test_both_gates_verify_output_evidence_and_repair_command(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "a plan.json"
+            for route in (deck, poster):
+                plan = route.scaffold({"content": {"title": "Press"}})
+                spec = route.to_spec(plan)
+                path.write_text(json.dumps(plan), encoding="utf-8-sig")
+                self.assertEqual(route.gate(spec, path), route.lint(plan))
+                self.assertTrue(route.gate(spec, None, skip=True)["skipped"])
+                with self.assertRaisesRegex(ValueError, "Stage 0 required") as exc:
+                    route.gate(spec, None, source_path="source with spaces.json")
+                self.assertIn(str(Path(route.__file__).resolve()), str(exc.exception))
+                self.assertIn("source with spaces.json", str(exc.exception))
+                with self.assertRaisesRegex(ValueError, "Stale/unbound evidence profile"):
+                    route.gate(dict(spec, evidence={"modified": True}), path)
+                with self.assertRaisesRegex(ValueError, "Stale/unbound content plan"):
+                    route.gate(dict(spec, content={"title": "Changed"}), path)
+                with self.assertRaisesRegex(ValueError, "Stale/unbound content plan"):
+                    route.gate(dict(spec, content_plan={}), path)
+                path.write_text("{}", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Stage 0 lint failed"):
+                    route.gate(spec, path)
+
+    def test_deck_cannot_downgrade_a_storyboard_to_a_hash_check(self):
+        with self.assertRaisesRegex(ValueError, "cannot be combined"):
+            deck.gate({}, None, skip=True, require_storyboard=True)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "plan.json"
+            plan = deck.scaffold({"content": {"title": "Press"}})
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            spec = deck.to_spec(plan)
+            with self.assertRaisesRegex(ValueError, "requires plan.storyboard"):
+                deck.gate(spec, path, require_storyboard=True)
+            with self.assertRaisesRegex(ValueError, "requires plan.storyboard"):
+                deck.gate(dict(spec, storyboard=[]), path)

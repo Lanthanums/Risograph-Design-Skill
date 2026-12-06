@@ -233,3 +233,13 @@ chart checks matched the baseline. Twenty-six portable tests passed.
   backend/option combinations, nine bad auxiliary requests and injected batch
   failure. Real repair variants blocked column one as before. Columns two and
   three now show their current drafts. Added mock-backed regression coverage.
+
+## Stage 0 contract
+
+The ledger owns BOM-aware input, platform-specific repair commands and plain-plan
+verification. The deck compiler still compares the entire recompiled storyboard
+spec. Reusing its gate for the skip report removes another CLI copy. Independent
+comparison found identical results and errors on 128 cases, including altered
+bindings, quoted paths and four release plans. All 136 evidence probes matched.
+Tightening legacy handling of absent evidence or a separately changed source hash
+needs a compatibility decision. The v5 checks on plan and output hashes stay intact.
