@@ -1,0 +1,37 @@
+# Refactoring log and task pool
+
+## Baseline
+
+- v5.0 has 90 Python modules, 24,797 lines and five strongly connected components.
+  The original runtime manifest verifies. Its ten release fixtures live outside Git.
+- Added reproducible dependency, manifest and cold-render checks. The graph records
+  370 edges including literal lazy imports and CLI stages. CI runs the portable subset.
+- Independent review reproduced two additional hazards. Broken previous sidecars can
+  mask a failed deck invocation. A poster draft cache can contain an unrelated old PPTX.
+
+## Decisions
+
+1. Keep design instructions, references, style thresholds, templates and seeded order
+   stable. Compare editable parts as well as rendered images. A blanket merger of
+   route modules would couple art direction and invalidate unrelated caches.
+2. Keep the flat scripts import contract. Use existing owners or extract a dependency
+   only when removing it would duplicate logic or restore an import cycle. Avoid a
+   second package hierarchy. The developer tools are excluded from runtime packaging.
+
+## Queue
+
+- Break poster planning and legacy typography cycles. Review flat, flow and legacy callers.
+- Share raster mathematics and remove the picture cycle. Keep independent plate policies.
+- Untangle font measurement, fitting, drawing and persisted keys.
+- Remove duplicate dialect selection, catalogue registration cycles and placement callbacks.
+- Compare source inventory, quantity parsing, evidence interpolation, page geometry,
+  chart validation and plan compilation. Preserve different source rules explicitly.
+- Consolidate runner stages, logs, hashing and output inventories. Test stale outputs,
+  failed refreshes, warm hits and isolation. Audit renderer discovery and cache keys.
+- Verify full and pruned routes, release fixtures and package integrity after integration.
+
+## Product decisions
+
+No change to auto family precedence, typography, thresholds, legacy variants, visual
+approval semantics or automatic retry policy without a separate product decision.
+The legacy content_plan deck bridge remains callable.
