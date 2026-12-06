@@ -89,3 +89,23 @@ if __name__=='__main__':
  import argparse,json
  ap=argparse.ArgumentParser();ap.add_argument('--template',action='store_true');ap.add_argument('--capabilities');a=ap.parse_args()
  print(json.dumps(profile(json.loads(Path(a.capabilities).read_text(encoding='utf-8'))) if a.capabilities else trial_template(),indent=2))
+
+
+def input_failure(out, stage, error, started, parameters):
+    """Invalidate old success reports even when input parsing fails before a build."""
+    import time
+    from artifact_io import write_json
+
+    out = Path(out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    elapsed = round(time.perf_counter() - started, 4)
+    report = dict(status="FAILED", render="NOT_REQUESTED", visual_review="UNVERIFIED",
+                  error=str(error))
+    write_json(out / "run-manifest.json", dict(
+        schema_version="1.1", artifact_hashes={}, engine_version=engine_version(),
+        parameters=dict(parameters, out=str(out)), stages={stage: dict(exit_code=1, seconds=elapsed)},
+        engine_seconds=elapsed, exit_code=1, status=report["status"]))
+    write_json(out / "run.json", report)
+    write_json(out / "summary.json", dict(report, engine_seconds=elapsed))
+    write_json(out / "timings.json", dict(seconds={stage: elapsed, "total": elapsed}))
+    return report

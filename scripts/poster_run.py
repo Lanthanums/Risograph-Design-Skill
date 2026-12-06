@@ -14,13 +14,15 @@ from run_stages import Stages
 from runtime import prepare
 
 
-def run(spec,out,render=False,mode='fast',autofit=True,verbose=False,plan_only=False,content_plan=None,skip_plan=False,element_density=None,render_options=None,draft_only=False):
+def run(spec,out,render=False,mode='fast',autofit=True,verbose=False,plan_only=False,content_plan=None,skip_plan=False,element_density=None,render_options=None,draft_only=False, *, compiled=False):
     from build_poster import normalize
     from poster_flow import make_plan,preflight,CapacityError
     from poster_preview import wireframe,contact
     out=Path(out).resolve();out.mkdir(parents=True,exist_ok=True);start=time.perf_counter();p={};s={};renderer_info={'status':'NOT_INVOKED'};status={'status':'STARTED','render':'NOT_REQUESTED','visual_review':'AWAITING_INSPECTION'}
     execution = Stages(out, artifact="poster", verbose=verbose)
-    timed, command = execution.timed, execution.command
+    timed, command, write = execution.timed, execution.command, execution.write
+    if compiled:
+        execution.record("compiled-spec.json")
     timings, stages = execution.timings, execution.results
     environment=dict(python=sys.version.split()[0],platform=platform.platform(),packages={k:version(k) for k in ('python-pptx','Pillow','numpy')},sample_count=1,mode=mode,cold_warm='process cold; OS/font/LibreOffice cache state not controlled')
     try:
@@ -28,6 +30,8 @@ def run(spec,out,render=False,mode='fast',autofit=True,verbose=False,plan_only=F
         from content_plan import gate
         status['content_plan']=timed('content-plan',lambda:gate(raw,content_plan,skip_plan,path))
         if content_plan:shutil.copyfile(content_plan,out/'content-plan.json') if Path(content_plan).resolve()!=out/'content-plan.json' else None
+        if content_plan:
+            execution.record('content-plan.json')
         s=timed('validate',lambda:normalize(raw,path.parent))
         s.setdefault('art_direction',{});s['art_direction']['autofit']=autofit
         if element_density:
@@ -39,6 +43,7 @@ def run(spec,out,render=False,mode='fast',autofit=True,verbose=False,plan_only=F
             status['wireframe']=timed('wireframe',lambda:wireframe(p,out/'wireframe.png'))
             from poster_preview import draft
             status['draft']=timed('draft',lambda:draft(p,out/'draft.png'))
+            execution.record('wireframe.png', 'draft.png')
         write(out/'plan-summary.json',{k:v for k,v in p.items() if k not in ('objects','content_roles')})
         if plan_only or draft_only:
             blocking=[e for e in p['coordination']['fails'] if not e.startswith('Accent area below')]
@@ -48,6 +53,11 @@ def run(spec,out,render=False,mode='fast',autofit=True,verbose=False,plan_only=F
             return status
         from poster_direction import build as build_prepared
         deck=out/'poster.pptx';timed('build',lambda:build_prepared(s,deck,plan=p));write(out/'plan-summary.json',{k:v for k,v in p.items() if k not in ('objects','content_roles')})
+        execution.record(deck, "poster.style.json", "poster-media/manifest.json")
+        page = json.loads((out / "poster-media/manifest.json").read_bytes())["pages"][0]
+        execution.record(out / "poster-media" / page["file"])
+        if "paper_plate" in page:
+            execution.record(out / "poster-media" / page["paper_plate"]["file"])
         command('qa',['--deck',deck,'--json',out/'qa.json'])
         # qa runs layout_check's exact modern poster checker on the saved PPTX.
         # Export that same per-run result, never a stale plan-only approval.
@@ -75,6 +85,7 @@ def run(spec,out,render=False,mode='fast',autofit=True,verbose=False,plan_only=F
             preview=out/'preview';options=render_options or ['--system']
             status['render']=timed('render-cache',lambda:render_cached(deck,preview,options,
                 lambda:command('render',['--deck',deck,'--out',preview,*options]),mode))
+            execution.rendered()
             environment['render_cache']='warm hit' if status['render']=='CACHE_HIT' else 'cold miss'
             renderer_info['status']=status['render']
             command('qa-rendered',['--deck',deck,'--render',preview,'--require-render','--json',out/'qa-rendered.json'])
@@ -90,6 +101,8 @@ def run(spec,out,render=False,mode='fast',autofit=True,verbose=False,plan_only=F
             target=visual/'review.json'
             previous=json.loads(target.read_text(encoding='utf-8')) if target.exists() else {}
             if any(previous.get(k)!=template[k] for k in ('render_sha256','plan_sha256','pptx_sha256')):write(target,template)
+            execution.reviewed(visual)
+            execution.record('visual/contact.png')
             status['status']='RENDERED_QA_PASS'
         status['next']=('Look at the review image once: full sheet, 10% thumbnail and blur. Fill visual/review.json only when a review record is asked for.' if p.get('collage') else 'Inspect visual/contact.png and fill 9 scores plus 0–5 located weaknesses in visual/review.json; validate with poster_review --review.') if render else 'Inspect wireframe.png; run the same command with --render for final visual review.'
     except CapacityError as e:
@@ -100,17 +113,7 @@ def run(spec,out,render=False,mode='fast',autofit=True,verbose=False,plan_only=F
         from run_manifest import fonts
         font_rows=fonts(p) if p else []
         timings['total']=round(time.perf_counter()-start,4)
-        # A reused output folder may contain older rendered artifacts. Bind only
-        # stages completed by this invocation; a draft cannot re-certify that PNG.
-        artifacts=[]
-        if stages.get('validate',{}).get('exit_code')==0:artifacts+=['source.json']
-        if content_plan and stages.get('content-plan',{}).get('exit_code')==0:artifacts+=['content-plan.json']
-        if stages.get('plan',{}).get('exit_code')==0:artifacts+=['poster.plan.json']
-        if stages.get('build',{}).get('exit_code')==0:artifacts+=['poster.pptx','poster.style.json']
-        if 'qa' in stages:artifacts+=['qa.json']
-        if status['render']!='NOT_REQUESTED':artifacts+=['preview/render.json','preview/page-0001.png']
-        if 'qa-rendered' in stages:artifacts+=['qa-rendered.json']
-        write(out/'run-manifest.json',dict(schema_version='1.1',artifact_hashes={name:sha(out/name) for name in artifacts if (out/name).is_file()},engine_version=__import__('run_manifest').engine_version(),content_plan=status.get('content_plan'),parameters=dict(spec=str(spec),out=str(out),render=render,mode=mode,autofit=autofit,plan_only=plan_only,skip_plan=skip_plan),effective_controls=p.get('effective_controls',{}),stages={k:dict(v,seconds=timings[k]) for k,v in stages.items()},engine_seconds=timings['total'],exit_code=1 if status['status'] in ('FAILED','CAPACITY_FAILED') else 0,fallback_reasons=p.get('autofit',{}).get('changes',[]),fonts=font_rows,renderer=renderer_info,environment=environment,status=status['status']))
+        write(out/'run-manifest.json',dict(schema_version='1.1',artifact_hashes=execution.hashes(),engine_version=__import__('run_manifest').engine_version(),content_plan=status.get('content_plan'),parameters=dict(spec=str(spec),out=str(out),render=render,mode=mode,autofit=autofit,plan_only=plan_only,skip_plan=skip_plan),effective_controls=p.get('effective_controls',{}),stages={k:dict(v,seconds=timings[k]) for k,v in stages.items()},engine_seconds=timings['total'],exit_code=1 if status['status'] in ('FAILED','CAPACITY_FAILED') else 0,fallback_reasons=p.get('autofit',{}).get('changes',[]),fonts=font_rows,renderer=renderer_info,environment=environment,status=status['status']))
         write(out/'timings.json',dict(environment=environment,seconds=timings));write(out/'run.json',status)
         write(out/'summary.json',dict(status=status['status'],engine_seconds=timings['total'],stages=timings,render=status['render'],content_plan=status.get('content_plan'),metrics=p.get('infographic_metrics',p.get('coordination')),warnings=p.get('contract_warnings',[]),visual_review=status['visual_review'],tool_calls=dict(simulated_minimal=3,independent_agent=False,record_real_calls='Count command, image inspection, edit and validation calls separately'),error=status.get('error')))
     return status
@@ -119,17 +122,25 @@ def cached_run(args):
     from input_cache import key,restore,store
     inputs=dict(spec=args.spec,plan=args.plan or args.content_plan)
     options={k:v for k,v in vars(args).items() if k not in ('out','mode','verbose','spec','plan','content_plan','outline')}
-    cache,payload=key(inputs,options)
-    if args.mode!='audit':
-        result=restore(cache,args.out)
-        if result:return result
-    if args.plan:
-        from content_plan import to_spec
-        plan=json.loads(Path(args.plan).read_text(encoding='utf-8-sig'))
-        if plan.get('target','poster')!='poster':raise ValueError('Use deck_run.py for target=deck')
-        target=Path(args.out).resolve();target.mkdir(parents=True,exist_ok=True)
-        spec=target/'compiled-spec.json';write(spec,to_spec(plan));args.spec=str(spec);args.content_plan=args.plan
-    result=run(args.spec,args.out,args.render,args.mode,args.autofit,args.verbose,args.plan_only,args.content_plan,args.skip_plan,args.element_density,(['--system'] if args.system else [])+(['--autodiscover'] if args.autodiscover else [])+(['--kit',args.kit] if args.kit else [])+(['--node',args.node] if args.node else []))
+    started = time.perf_counter()
+    try:
+        cache,payload=key(inputs,options)
+        if args.mode!='audit':
+            result=restore(cache,args.out)
+            if result:return result
+        if args.plan:
+            from content_plan import to_spec
+            plan=json.loads(Path(args.plan).read_text(encoding='utf-8-sig'))
+            if not isinstance(plan, dict):
+                raise ValueError('poster plan must be a JSON object')
+            if plan.get('target','poster')!='poster':raise ValueError('Use deck_run.py for target=deck')
+            target=Path(args.out).resolve();target.mkdir(parents=True,exist_ok=True)
+            spec=target/'compiled-spec.json';write(spec,to_spec(plan));args.spec=str(spec);args.content_plan=args.plan
+    except (ValueError, TypeError, KeyError, OSError, AttributeError, IndexError) as exc:
+        from run_manifest import input_failure
+        return input_failure(args.out, "input", exc, started,
+                             dict(plan=args.plan, spec=args.spec, mode=args.mode, render=args.render))
+    result=run(args.spec,args.out,args.render,args.mode,args.autofit,args.verbose,args.plan_only,args.content_plan,args.skip_plan,args.element_density,(['--system'] if args.system else [])+(['--autodiscover'] if args.autodiscover else [])+(['--kit',args.kit] if args.kit else [])+(['--node',args.node] if args.node else []), compiled=bool(args.plan))
     if result['status'] not in ('FAILED','CAPACITY_FAILED'):store(cache,args.out,payload)
     return result
 
@@ -197,19 +208,10 @@ def main():
         started = time.perf_counter()
         ok,notes=compile_outline(a.outline,target/'content-plan.json')
         if not ok:
-            from render_cache import write as write_record
-            from run_manifest import engine_version
-            report = dict(status='FAILED', render='NOT_REQUESTED', visual_review='UNVERIFIED',
-                          error='\n'.join(line.removeprefix('error: ') for line in notes if line.startswith('error: ')))
-            elapsed = round(time.perf_counter() - started, 4)
-            parameters = dict(outline=str(Path(a.outline).resolve()), out=str(target), mode=a.mode, render=a.render)
-            write_record(target/'run-manifest.json', dict(
-                schema_version='1.1', artifact_hashes={}, engine_version=engine_version(), parameters=parameters,
-                stages={'outline': dict(exit_code=1, seconds=elapsed)}, engine_seconds=elapsed, exit_code=1,
-                status=report['status']))
-            write_record(target/'run.json', report)
-            write_record(target/'summary.json', dict(report, engine_seconds=elapsed))
-            write_record(target/'timings.json', dict(seconds={'outline': elapsed, 'total': elapsed}))
+            from run_manifest import input_failure
+            error = '\n'.join(line.removeprefix('error: ') for line in notes if line.startswith('error: '))
+            input_failure(target, "outline", error, started,
+                          dict(outline=str(Path(a.outline).resolve()), mode=a.mode, render=a.render))
             print('status: FAILED\n'+'\n'.join(n for n in notes if not n.startswith('outline:')))
             return 1
         a.plan=str(target/'content-plan.json')
@@ -233,7 +235,7 @@ def main():
         print(json.dumps(report,ensure_ascii=False,indent=2));return 0
     if not a.out:ap.error('--out directory required')
     if a.variants:return variants(a)
-    result=cached_run(a)
+    result = cached_run(a)
     # A print collage reports in a few lines; the files hold the detail.
     saved=Path(a.out)/'run.json'
     if 'sheet' not in result and saved.is_file():

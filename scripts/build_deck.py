@@ -870,7 +870,7 @@ def check(spec):
     return {'ok':bool(results) and all(r['ok'] for r in results),'pages':results}
 
 
-def build(spec, out_path, base_dir=None):
+def build(spec, out_path, base_dir=None, *, media_files=None):
     import metric_cache
     metric_cache.enable()
     if spec.get("artifact", "deck") != "deck":
@@ -884,6 +884,8 @@ def build(spec, out_path, base_dir=None):
             th.fonts['heading'] = th.f_display
         meta = dict(meta, fonts=th.fonts)
     out,sidecar,media=aio.paths(out_path)
+    if media_files is None:
+        media_files = set()
     out.parent.mkdir(parents=True,exist_ok=True)
     manifest=None
     source=None
@@ -1043,6 +1045,7 @@ def build(spec, out_path, base_dir=None):
                                   sha256=hashlib.sha256(data).hexdigest()[:16],
                                   chrome_quiet_regions=[list(r) for r in regions],
                                   **mt.ink_stats(washed))
+        media_files.update((Path(original), Path(background)))
         picture = slide.shapes.add_picture(background, Pt(0), Pt(0), prs.slide_width, prs.slide_height)
         slide.shapes._spTree.insert(2, picture._element)
         page_plate = picture
@@ -1088,6 +1091,7 @@ def build(spec, out_path, base_dir=None):
             pictures = [shape for shape in slide.shapes
                         if shape.shape_id not in before_elements and shape.shape_type == 13]
             successful = [record for record in recs if 'error' not in record]
+            media_files.update(media / 'el' / row['file'] for row in successful)
             if len(pictures) != len(successful):
                 raise ValueError('Deck decoration records do not match native pictures')
             kept = []
@@ -1140,9 +1144,10 @@ def build(spec, out_path, base_dir=None):
                                          variant=meta.get('seed', 1) + len(collage_pages)) if mode else None)
             if result.get('collage'):
                 from deck_plate import bake
-                bake(slide, page_plate, original, result['collage'], th, meta.get('seed', 1), i, media,
+                baked = bake(slide, page_plate, original, result['collage'], th, meta.get('seed', 1), i, media,
                      [r['rect'] for r in tm.audit(slide)] if treatment != 'paper' else (),
                      manifest, on_red, (PAGE_W, PAGE_H))
+                media_files.add(baked)
                 collage_pages.append(i)
                 if mode == 'scene':
                     scene_pages.append(i)
@@ -1173,6 +1178,7 @@ def build(spec, out_path, base_dir=None):
                     cutaway_pages.append(i)
                     collage_records.append(dict(cutaway, page=i))
     if manifest:
+        media_files.add(media / 'manifest.json')
         manifest['total_bytes'] = sum(p.get('bytes', 0) for p in manifest['pages'])
         (media/'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
     th.t.update({f'local-refinement-{index}': color for index, color in

@@ -2,27 +2,11 @@
 import hashlib,json,os,platform,shutil,sys,tempfile,time
 from pathlib import Path
 
-from artifact_io import sha, write_json as dump
+from artifact_io import PICTURE_SUFFIXES, sha, write_json as dump
 
 
-def output_files(out,artifact='poster',rendered=False,*,storyboard=False):
-    """Explicit generated-file inventory; never cache unrelated user files."""
-    out=Path(out)
-    names={'source.json','compiled-spec.json','content-plan.json','run.json','summary.json',
-           'timings.json','run-manifest.json','qa.json','layout.json',
-           artifact+'.pptx',artifact+'.style.json','preflight.json','plan-summary.json',
-           'poster.plan.json','qa.log','layout_check.log'}
-    folders={artifact+'-media'}
-    if artifact == 'deck' and storyboard:
-        names.add('storyboard.md')
-    if rendered:
-        names.update(('qa-rendered.json','qa-rendered.log','render.log','evidence-presence.json'))
-        folders.update(('preview','visual'))
-    else:
-        names.update(('draft.png','wireframe.png'));folders.add('draft')
-    return sorted(p for p in out.rglob('*') if p.is_file()
-                  and not any(x.startswith('.') or x=='__pycache__' for x in p.relative_to(out).parts)
-                  and (p.relative_to(out).as_posix() in names or p.relative_to(out).parts[0] in folders))
+REPORTS = {"summary.json", "run.json", "timings.json", "run-manifest.json"}
+
 
 # Rendering, fonts, vector primitives, legacy element placement and source
 # evidence parsing are common infrastructure. Composition code is route-local.
@@ -64,7 +48,7 @@ def key(inputs,options):
                 walk(entry, base)
         elif isinstance(value,list):
             for v in value:walk(v,base)
-        elif isinstance(value,str) and len(value)<4096 and Path(value).suffix.lower() in ('.png','.jpg','.jpeg','.svg','.ttf','.otf','.ttc','.js','.exe','.com','.json'):
+        elif isinstance(value,str) and len(value)<4096 and Path(value).suffix.lower() in PICTURE_SUFFIXES + ('.svg','.ttf','.otf','.ttc','.js','.exe','.com','.json'):
             p=Path(value);p=p if p.is_absolute() else base/p
             if p.is_file():assets[str(p.resolve())]=sha(p)
     for path in inputs.values():
@@ -78,7 +62,8 @@ def key(inputs,options):
             walk(document, base)
             if artifact == 'deck' and isinstance(document, dict):
                 source = document.get('source', {}) if document.get('mode') == 'editorial' else document
-                media = source.get('meta', {}).get('media')
+                meta = source.get('meta') if isinstance(source, dict) else None
+                media = meta.get('media') if isinstance(meta, dict) else None
                 if isinstance(media, str):
                     directory = (base / media).resolve()
                     if directory.is_dir():
@@ -108,13 +93,17 @@ def restore(directory,out):
     start=time.perf_counter();directory=Path(directory);out=Path(out).resolve()
     try:
         record=json.loads((directory/'cache.json').read_text(encoding='utf-8'))
-        files=record['files']
+        files = record['files']
+        if not isinstance(files, dict) or not REPORTS <= files.keys():
+            return None
         for name,h in files.items():
             path=(directory/name).resolve()
-            if directory.resolve() not in path.parents or not path.is_file() or sha(path)!=h:return None
+            if (Path(name).is_absolute() or '..' in Path(name).parts or
+                    directory.resolve() not in path.parents or out not in (out / name).resolve().parents
+                    or not path.is_file() or sha(path) != h):
+                return None
         for name,h in record.get('fonts',{}).items():
             if not Path(name).is_file() or sha(name)!=h:return None
-        if not files or 'summary.json' not in files or 'run-manifest.json' not in files:return None
         previous={}
         for name in files:
             if not name.startswith('visual/') or not name.endswith('review.json'):continue
@@ -123,7 +112,11 @@ def restore(directory,out):
                 if review.get('reviewer'):previous[name]=review
             except (ValueError,OSError):pass
         cached_manifest=json.loads((directory/'run-manifest.json').read_text(encoding='utf-8'))
-        if any(name not in files for name in cached_manifest.get('artifact_hashes',{})):return None
+        artifacts = cached_manifest['artifact_hashes']
+        if set(files) != set(artifacts) | REPORTS or any(files[k] != h for k, h in artifacts.items()):
+            return None
+        if cached_manifest['status'] in ('FAILED', 'CAPACITY_FAILED', 'STARTED'):
+            return None
         out.mkdir(parents=True,exist_ok=True)
         for name in files:
             target=(out/name).resolve()
@@ -141,34 +134,60 @@ def restore(directory,out):
         rendered='preview/render.json' in files
         summary.update(cache='INPUT_HIT',render='INPUT_CACHE_HIT' if rendered else 'NOT_REQUESTED',cached_stages=summary.get('stages'),stages=dict(cache_restore=round(time.perf_counter()-start,4)),engine_seconds=round(time.perf_counter()-start,4),verification='SHA-verified cached QA; validators not rerun')
         dump(out/'summary.json',summary)
-        status=json.loads((out/'run.json').read_text(encoding='utf-8'));status.update(cache='INPUT_HIT',render='INPUT_CACHE_HIT' if rendered else 'NOT_REQUESTED');dump(out/'run.json',status)
+        status = json.loads((out / "run.json").read_bytes())
+        status.update(cache="INPUT_HIT", render="INPUT_CACHE_HIT" if rendered else "NOT_REQUESTED")
+        for field in ("draft", "wireframe"):
+            if field + ".png" in files and isinstance(status.get(field), dict) and "path" in status[field]:
+                status[field]["path"] = str(out / (field + ".png"))
+        dump(out / "run.json", status)
         changed.update(('run.json','summary.json'))
         manifest=cached_manifest
         manifest.update(cache=dict(status='INPUT_HIT',cache_key=directory.name,sha_verified=True),parameters={**manifest.get('parameters',{}),'out':str(out)})
+        if "compiled-spec.json" in files:
+            manifest["parameters"]["spec"] = str(out / "compiled-spec.json")
         manifest['artifact_hashes']={n:sha(out/n) if n in changed else files[n] for n in manifest.get('artifact_hashes',{})}
         dump(out/'run-manifest.json',manifest)
         return status
-    except (OSError,ValueError,KeyError,TypeError):return None
+    except (OSError,ValueError,KeyError,TypeError,AttributeError):return None
 
-def store(directory,out,payload):
-    directory=Path(directory);out=Path(out).resolve();directory.parent.mkdir(parents=True,exist_ok=True)
-    # A corrupt existing entry is replaced only by a fully written validated run.
-    stage=Path(tempfile.mkdtemp(prefix='.entry-',dir=directory.parent));files={}
-    status=json.loads((out/'run.json').read_text(encoding='utf-8'))
-    artifact=payload.get('options',{}).get('artifact','poster')
-    storyboard = bool(status.get('content_plan', {}).get('storyboard'))
-    for path in output_files(out,artifact,status.get('render','NOT_REQUESTED')!='NOT_REQUESTED',storyboard=storyboard):
-        name=path.relative_to(out)
-        if not path.is_file() or any(p.startswith('.') for p in name.parts):continue
-        if path.suffix.lower() not in ('.json','.png','.jpg','.jpeg','.pptx','.pdf','.log','.md'):continue
-        target=stage/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(path,target);files[name.as_posix()]=sha(path)
-    manifest=json.loads((out/'run-manifest.json').read_text(encoding='utf-8'))
-    fonts={r['path']:sha(r['path']) for r in manifest.get('fonts',[]) if r.get('path') and Path(r['path']).is_file()}
-    dump(stage/'cache.json',dict(files=files,fonts=fonts,payload=payload))
-    if directory.exists():
-        # File-level replacement is safe for this dedicated cache entry; no user
-        # output directories are recursively removed.
-        for p in stage.rglob('*'):
-            if p.is_file():target=directory/p.relative_to(stage);target.parent.mkdir(parents=True,exist_ok=True);os.replace(p,target)
-        shutil.rmtree(stage)
-    else:os.replace(stage,directory)
+def store(directory, out, payload):
+    try:
+        _publish(directory, out, payload)
+    except OSError as exc:
+        # The manifest and published output remain valid on a read-only cache.
+        import warnings
+        warnings.warn(f"Input cache write skipped: {exc}")
+
+
+def _publish(directory, out, payload):
+    """Publish only the manifest's invocation-owned artifacts and required reports."""
+    directory = Path(directory)
+    out = Path(out).resolve()
+    manifest = json.loads((out / "run-manifest.json").read_bytes())
+    if manifest["status"] in ("FAILED", "CAPACITY_FAILED", "STARTED"):
+        return
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".entry-", dir=directory.parent) as staging:
+        stage = Path(staging)
+        files = {}
+        for name in sorted(REPORTS | manifest["artifact_hashes"].keys()):
+            path = (out / name).resolve()
+            if Path(name).is_absolute() or ".." in Path(name).parts or out not in path.parents:
+                raise ValueError(f"Invalid run artifact {name}")
+            target = stage / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+            files[name] = sha(target)
+            if files[name] != manifest["artifact_hashes"].get(name, files[name]):
+                return  # a concurrent edit invalidated the snapshot
+        fonts = {row["path"]: row["sha256"] for row in manifest.get("fonts", [])
+                 if row.get("path") and row.get("sha256")}
+        dump(stage / "cache.json", dict(files=files, fonts=fonts, payload=payload))
+        directory.mkdir(exist_ok=True)
+        # Publish the index last. Readers verify every listed file before copying.
+        for name in [*files, "cache.json"]:
+            target = directory / name
+            if directory.resolve() not in target.resolve().parents:
+                raise ValueError(f"Invalid cache destination {name}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(stage / name, target)

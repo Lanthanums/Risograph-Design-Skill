@@ -5,7 +5,7 @@ import shutil
 import time
 from pathlib import Path
 
-from artifact_io import sha, write_json as write
+from artifact_io import sha
 from run_stages import Stages
 from runtime import prepare
 
@@ -32,7 +32,7 @@ def draft_slide(slide, width):
 def run(args):
     start=time.perf_counter();out=Path(args.out).resolve();out.mkdir(parents=True,exist_ok=True);status=dict(status='STARTED',render='NOT_REQUESTED',visual_review='AWAITING_INSPECTION');spec={}
     execution = Stages(out, artifact="deck")
-    timed, command = execution.timed, execution.command
+    timed, command, write = execution.timed, execution.command, execution.write
     timings, stages = execution.timings, execution.results
     try:
         from deck_content_plan import compile_plan,gate,text
@@ -55,14 +55,20 @@ def run(args):
             status['content_plan']=timed('content-plan',lambda:gate(spec,args.content_plan,args.skip_plan,args.spec,require_storyboard=require_storyboard))
         write(out/'source.json',spec)
         if args.content_plan and Path(args.content_plan).resolve()!=out/'content-plan.json':shutil.copy2(args.content_plan,out/'content-plan.json')
+        if args.content_plan:
+            execution.record('content-plan.json')
         if status['content_plan'].get('storyboard'):
             from deck_storyboard import markdown
             if not args.plan:
                 plan = json.loads(Path(args.content_plan).read_text(encoding='utf-8-sig'))
             (out/'storyboard.md').write_text(markdown(plan, text), encoding='utf-8')
+            execution.record("storyboard.md")
         from build_deck import build
         base = Path(args.spec or getattr(args, 'outline', None) or args.plan).resolve().parent
-        deck=out/'deck.pptx';timed('build',lambda:build(spec,deck,base))
+        deck = out / "deck.pptx"
+        media = set()
+        timed("build", lambda: build(spec, deck, base, media_files=media))
+        execution.record(deck, "deck.style.json", *media)
         command('qa',['--deck',deck,'--json',out/'qa.json'])
         command('layout_check',['--deck',deck,'--json',out/'layout.json'])
         if args.draft:
@@ -71,6 +77,7 @@ def run(args):
             for i,slide in enumerate(prs.slides,1):
                 image=draft_slide(slide,prs.slide_width.pt)
                 image.save(folder/f'page-{i:04d}.png')
+                execution.record(folder/f'page-{i:04d}.png')
             status['status']='DRAFT_GEOMETRY_PASS'
         elif args.auto or args.render:
             opts=render_options(args)
@@ -80,18 +87,20 @@ def run(args):
             command('qa-rendered',['--deck',deck,'--render',out/'preview','--require-render','--json',out/'qa-rendered.json'])
             status.update(status='RENDERED_QA_PASS',render=render_status)
             from deck_preview import review_images, review_sheets, RUBRIC, variants_contact
-            pngs=sorted((out/'preview').glob('page-*.png'));visual=out/'visual';visual.mkdir(exist_ok=True)
+            pngs=execution.rendered();visual=out/'visual';visual.mkdir(exist_ok=True)
             for png in pngs:
                 row=review_images(png,visual/png.stem);row.update(reviewer='',viewed=dict(full=False,thumbnail=False,blur=False),scores=dict.fromkeys(RUBRIC),weaknesses=[],pptx_sha256=sha(deck),source_sha256=sha(out/'source.json'),plan_sha256=spec.get('content_plan',{}).get('plan_sha256'))
                 write(visual/png.stem/'review.json',row)
+                execution.reviewed(visual / png.stem)
             variants_contact(pngs,visual/'contact.png')
             status['review']=[p.relative_to(out).as_posix() for p in review_sheets(pngs,visual)]
+            execution.record('visual/contact.png', *status['review'])
         else:status['status']='GEOMETRY_PASS'
     except Exception as exc:status.update(status='FAILED',error=str(exc))
     finally:
         from run_manifest import engine_version,presentation_fonts
         # Style sidecar is a regular artifact; source plans remain explicit.
-        style=json.loads((out/'deck.style.json').read_text(encoding='utf-8')) if (out/'deck.style.json').is_file() else {}
+        style=json.loads((out/'deck.style.json').read_text(encoding='utf-8')) if 'deck.style.json' in execution.outputs else {}
         plans=[r['plan'] for r in style.get('evidence_pages',[])]
         font_rows=presentation_fonts(out/'deck.pptx') if stages.get('build',{}).get('exit_code')==0 else []
         timings['total']=round(time.perf_counter()-start,4)
@@ -100,11 +109,17 @@ def run(args):
             from deck_preview import page_map
             status['map']=page_map(style,[p.get('archetype') for p in spec.get('pages',[])])
         write(out/'run.json',status);write(out/'timings.json',timings)
-        write(out/'summary.json',dict(status=status['status'],render=status['render'],engine_seconds=timings['total'],stages=timings,evidence_level=spec.get('evidence',{}).get('level'),pages=len(spec.get('pages',[])),page_types=[p.get('archetype') for p in spec.get('pages',[])],metrics=[p.get('infographic_metrics') for p in plans],error=status.get('error'),visual_review=status['visual_review']))
-        from input_cache import output_files
-        storyboard = bool(status.get('content_plan', {}).get('storyboard'))
-        files=[p for p in output_files(out,'deck',status['render']!='NOT_REQUESTED',storyboard=storyboard) if p.name!='run-manifest.json']
-        write(out/'run-manifest.json',dict(engine_version=engine_version(),status=status['status'],artifact_hashes={p.relative_to(out).as_posix():sha(p) for p in files},stages=stages,fonts=font_rows,parameters=dict(out=str(out),draft=args.draft,mode=args.mode),exit_code=int(status['status']=='FAILED')))
+        source = spec if isinstance(spec, dict) else {}
+        pages = source.get("pages")
+        pages = pages if isinstance(pages, list) else []
+        evidence = source.get("evidence")
+        write(out / "summary.json", dict(
+            status=status["status"], render=status["render"], engine_seconds=timings["total"],
+            stages=timings, evidence_level=evidence.get("level") if isinstance(evidence, dict) else None,
+            pages=len(pages), page_types=[p.get("archetype") if isinstance(p, dict) else None for p in pages],
+            metrics=[p.get("infographic_metrics") for p in plans], error=status.get("error"),
+            visual_review=status["visual_review"]))
+        write(out/'run-manifest.json',dict(engine_version=engine_version(),status=status['status'],artifact_hashes=execution.hashes(),stages=stages,fonts=font_rows,parameters=dict(out=str(out),draft=args.draft,mode=args.mode),exit_code=int(status['status']=='FAILED')))
     return status
 
 def main():
@@ -120,7 +135,14 @@ def main():
     a.system = not (a.kit or a.autodiscover)
     from input_cache import key,restore,store
     options={k:v for k,v in vars(a).items() if k not in ('spec','plan','content_plan','out','mode')};options['artifact']='deck'
-    cache,payload=key(dict(spec=a.spec,plan=a.outline or a.plan or a.content_plan),options)
+    started = time.perf_counter()
+    try:
+        cache, payload = key(dict(spec=a.spec, plan=a.outline or a.plan or a.content_plan), options)
+    except (ValueError, TypeError, KeyError, OSError) as exc:
+        from run_manifest import input_failure
+        input_failure(a.out, "input", exc, started, dict(mode=a.mode, draft=a.draft))
+        print(f"status: FAILED\nerror: {exc}")
+        return 1
     status=restore(cache,a.out) if a.mode!='audit' else None
     if status is None:
         status=run(a)

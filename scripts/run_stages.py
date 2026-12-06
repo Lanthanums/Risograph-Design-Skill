@@ -2,6 +2,9 @@
 from contextlib import redirect_stderr, redirect_stdout
 import importlib
 import io
+import json
+
+from artifact_io import sha, write_json
 from pathlib import Path
 import subprocess
 import sys
@@ -15,6 +18,36 @@ class Stages:
         self.verbose = verbose
         self.timings = {}
         self.results = {}
+        self.outputs = set()
+
+    def record(self, *paths):
+        """Only a producer can claim a file for this invocation."""
+        for path in paths:
+            path = Path(path)
+            if not path.is_absolute():
+                path = self.out / path
+            if self.out.resolve() not in path.resolve().parents:
+                raise ValueError(f"Output outside run directory: {path}")
+            self.outputs.add(path.relative_to(self.out).as_posix())
+
+    def write(self, path, value):
+        write_json(path, value)
+        self.record(path)
+
+    def hashes(self):
+        return {name: sha(self.out / name) for name in sorted(self.outputs)}
+
+    def rendered(self):
+        preview = self.out / "preview"
+        meta = preview / "render.json"
+        pages = [preview / name for name in json.loads(meta.read_bytes())["pages"]]
+        self.record(meta, *pages)
+        if self.artifact == "deck":
+            self.record(preview / "deck.pdf")
+        return sorted(pages)
+
+    def reviewed(self, folder):
+        self.record(*(folder / name for name in ("thumbnail-10pct.png", "blur.png", "review.json")))
 
     def timed(self, name, fn):
         started = time.perf_counter()
@@ -46,6 +79,11 @@ class Stages:
         result = self.timed(name, lambda: self._execute(module, args))
         log = (result.stdout or "") + (result.stderr or "")
         (self.out / (name + ".log")).write_text(log, encoding="utf-8")
+        self.record(name + ".log")
+        if "--json" in args:
+            report = Path(args[args.index("--json") + 1])
+            if report.is_file() and not result.returncode:
+                self.record(report)
         if self.verbose:
             print(log)
         if result.returncode:

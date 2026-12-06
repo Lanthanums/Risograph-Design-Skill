@@ -11,6 +11,9 @@ import os
 import uuid
 
 
+PICTURE_SUFFIXES = ('.png', '.jpg', '.jpeg', '.webp')
+
+
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 

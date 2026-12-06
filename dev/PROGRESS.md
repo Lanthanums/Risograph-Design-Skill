@@ -90,3 +90,18 @@ Full rendering caught a mistaken local import introduced during cleanup after
 the small paper tests. Restored the shared paper import in render_ground and
 checked it directly with the repair plan. CI now checks nested function globals
 across every runtime script, including paths that draft mode skips.
+
+## Run ownership and cache integrity
+
+Replaced recursive directory inventory with producer records in Stages. The builders,
+review sheets, QA reports and renderer declare current outputs. Cache publication
+uses the resulting hashes and publishes its index last. Stale files are neither
+recertified nor deleted. Early input errors invalidate previous reports. Restore
+relocates generated draft and compiled-spec paths and preserves matching reviews.
+The accepted picture suffixes now also drive asset invalidation, including WebP.
+
+Three old failures were captured before migration. Independent review reproduced
+the fixes and found malformed-source and asset edge cases. All eight malformed
+input probes now exit 1 and write FAILED. Twenty tests passed. The legacy deck and
+repair poster rendered, then restored in new directories with INPUT_HIT. All four
+artifact maps rehashed cleanly. The repair PNG matched the v5.0 baseline.

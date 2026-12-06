@@ -16,7 +16,7 @@ TREATMENTS = ('duotone', 'mono', 'keep')
 
 def resolve(value, base_dir):
     """Normalise a page's ``image`` setting to {path, treatment}, with an absolute path."""
-    from artifact_io import input_path
+    from artifact_io import PICTURE_SUFFIXES, input_path
 
     setting = dict(path=value) if isinstance(value, str) else dict(value) if isinstance(value, dict) else None
     if not setting or not isinstance(setting.get('path'), str):
@@ -25,7 +25,7 @@ def resolve(value, base_dir):
     if treatment not in TREATMENTS:
         raise ValueError(f"image treatment must be one of {', '.join(TREATMENTS)}")
     path = input_path(setting['path'], base_dir, 'deck image')
-    if path.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp'):
+    if path.suffix.lower() not in PICTURE_SUFFIXES:
         raise ValueError('image must be a PNG, JPEG or WebP file')
     with Image.open(path) as image:
         width, height = image.size
