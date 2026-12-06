@@ -84,7 +84,7 @@ import textmetrics as tm
 import typefit as tf
 import artifact_io as aio
 from pathlib import Path
-import shutil
+from deck_plate import DeckPlates
 import random
 from deck_marks import venn
 from riso_kit import (PAGE_W, PAGE_H, SAFE, MARGIN_L, MARGIN_R, FOOT_RULE_Y,
@@ -115,14 +115,6 @@ def deck_language(spec):
 
 def col(theme, name):
     return getattr(theme, KIND.get(name, "text"))
-
-
-def find_bg(media, page):
-    for ext in (".jpg", ".jpeg", ".png"):
-        p = os.path.join(media, f"bg{page}{ext}")
-        if os.path.exists(p):
-            return p
-    return None
 
 
 def rich_runs(theme, items, size, color=None, font=None, ls=1.3):
@@ -887,46 +879,8 @@ def build(spec, out_path, base_dir=None, *, media_files=None):
     if media_files is None:
         media_files = set()
     out.parent.mkdir(parents=True,exist_ok=True)
-    manifest=None
-    source=None
-    if meta.get('media'):
-        source=aio.input_path(meta['media'],base_dir,'deck media',directory=True)
-    if source is not None:
-        if source!=media:
-            shutil.copytree(source,media,dirs_exist_ok=True)
-    else:
-        media.mkdir(parents=True,exist_ok=True)
-        # A spec without prebuilt media still receives deterministic paper;
-        # existing external background plans remain supported unchanged.
-        import make_textures as mt
-        from deck_print import page_field
-        colors=meta.get('palette_hex').split(',') if meta.get('palette_hex') else mt.PALETTES[th.palette]
-        ctx=mt.Ctx(PAGE_W,PAGE_H,2,colors)
-        records=[]
-        import hashlib
-        from deck_print import feature_quote_field
-        fields = [page_field(spec, page, i, th.lang == 'en') for i, page in enumerate(spec.get('pages', []), 1)]
-        if (spec.get('storyboard') and th.lang == 'en' and meta.get('elements', True)
-                and meta.get('collage', 'auto') != 'off'):
-            feature_quote_field(spec, fields)
-        for i,page in enumerate(spec.get('pages',[]),1):
-            field = fields[i - 1]
-            reverse = field['reverse']
-            bg, treatment = mt.render_page(ctx, field, meta.get('seed', 1), i)
-            bg_path=media/f'bg{i}.jpg';mt.save_img(bg,str(bg_path),'jpg',70)
-            blob=bg_path.read_bytes()
-            records.append({'page':i,'file':bg_path.name,'reversed':reverse,'bytes':len(blob),
-                            'sha256':hashlib.sha256(blob).hexdigest()[:16],'treatment':treatment,**mt.ink_stats(bg)})
-        manifest={'palette':th.palette,'tokens':th.t,'scale':2,'recommended_render_width':1920,'pages':records,'total_bytes':sum(r['bytes'] for r in records)}
-        (media/'manifest.json').write_text(json.dumps(manifest),encoding='utf-8')
-    manifest_path=aio.input_path(meta['bg_manifest'],base_dir,'background manifest') if meta.get('bg_manifest') else media/'manifest.json'
-    if manifest_path.exists():
-        manifest=json.loads(manifest_path.read_text(encoding='utf-8'))
-        if manifest_path!=media/'manifest.json':shutil.copy2(manifest_path,media/'manifest.json')
-    for i,_ in enumerate(spec.get('pages',[]),1):
-        if not find_bg(media,i):raise ValueError(f'Missing input background for page {i}: {media}')
-    reversed_pages = {p["page"] for p in (manifest or {}).get("pages", [])
-                      if p.get("reversed")}
+    plates = DeckPlates(spec, th, media, base_dir)
+    reversed_pages = plates.reversed_pages
 
     # ---- dialect + density: decided once per deck, from content and scenario
     skill_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1021,34 +975,7 @@ def build(spec, out_path, base_dir=None, *, media_files=None):
         collage_records.extend(dict(panel, page=i, purpose='list-container') for panel in panels)
         if panels and th.deck_paper_mode == 'auto':
             auto_collage_pages.append(i)
-        # Measure the actual furniture before protecting its background. A
-        # footer number must not inherit the corner dot field beneath it.
-        from PIL import Image
-        from pptx.util import Pt
-        import make_textures as mt
-        import hashlib
-        original = find_bg(media, i)
-        regions = [r['rect'] for r in tm.audit(slide)]
-        background = original
-        treatment = next((row.get('treatment') for row in (manifest or {}).get('pages', []) if row['page'] == i), None)
-        if regions and treatment != 'paper':
-            background = str(media / f'bg{i}-chrome.jpg')
-            with Image.open(original) as image:
-                washed = mt.quiet_plate(image, regions, mt.hex2rgb(th.inkA if on_red else th.paper),
-                                       mt.seed_for(meta.get('seed', 1), i), (PAGE_W, PAGE_H))
-            washed.save(background, quality=90, subsampling=0)
-            if manifest:
-                record = next((p for p in manifest['pages'] if p['page'] == i), None)
-                if record is not None:
-                    data = Path(background).read_bytes()
-                    record.update(file=Path(background).name, bytes=len(data),
-                                  sha256=hashlib.sha256(data).hexdigest()[:16],
-                                  chrome_quiet_regions=[list(r) for r in regions],
-                                  **mt.ink_stats(washed))
-        media_files.update((Path(original), Path(background)))
-        picture = slide.shapes.add_picture(background, Pt(0), Pt(0), prs.slide_width, prs.slide_height)
-        slide.shapes._spTree.insert(2, picture._element)
-        page_plate = picture
+        page_plate = plates.place(slide, i)
         set_notes(slide, page.get("notes", meta.get("notes_default", "")))
         if want_elements:
             candidates = page.get('element_pool', meta.get('element_pool'))
@@ -1143,11 +1070,7 @@ def build(spec, out_path, base_dir=None, *, media_files=None):
                             collage=dict(mode=mode, automatic=automatic, seed=meta.get('seed', 1) * 131 + i,
                                          variant=meta.get('seed', 1) + len(collage_pages)) if mode else None)
             if result.get('collage'):
-                from deck_plate import bake
-                baked = bake(slide, page_plate, original, result['collage'], th, meta.get('seed', 1), i, media,
-                     [r['rect'] for r in tm.audit(slide)] if treatment != 'paper' else (),
-                     manifest, on_red, (PAGE_W, PAGE_H))
-                media_files.add(baked)
+                plates.composite(slide, i, page_plate, result['collage'])
                 collage_pages.append(i)
                 if mode == 'scene':
                     scene_pages.append(i)
@@ -1177,10 +1100,8 @@ def build(spec, out_path, base_dir=None, *, media_files=None):
                     refinement_colors.add(panel_color(th, 'list-paper-face', 'case'))
                     cutaway_pages.append(i)
                     collage_records.append(dict(cutaway, page=i))
-    if manifest:
-        media_files.add(media / 'manifest.json')
-        manifest['total_bytes'] = sum(p.get('bytes', 0) for p in manifest['pages'])
-        (media/'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+    manifest = plates.finish()
+    media_files.update(plates.files)
     th.t.update({f'local-refinement-{index}': color for index, color in
                  enumerate(sorted(refinement_colors-set(th.t.values())))})
     aio.save_pptx(prs,out_path)

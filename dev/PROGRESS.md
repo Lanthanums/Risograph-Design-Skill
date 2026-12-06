@@ -193,3 +193,17 @@ chart checks matched the baseline. Twenty-six portable tests passed.
   Seven recording-kit runs covered warm hits, repeated refresh, failed profiles
   and repaired package files. Real LibreOffice produced a nonblank 144 px probe.
   Added tests for invalidation and ordered hashes from a single-pass iterator.
+
+## Deck plates
+
+- Extracted plate preparation and finalization from build_deck. DeckPlates owns the
+  original field, page reversal, measured chrome, composite and media records.
+  Placement and refinement keep their execution order and fresh text bounds.
+- Reproduced stale JPEG selection in a reused directory even when the new PNG
+  was supplied or missing. Resolve originals in the input directory first.
+  For unindexed media record the actual output plate so QA cannot read stale
+  reversal, extensions or unwashed originals. No old user media is deleted.
+- Prebuilt plain and indexed PPTX parts matched the original on clean builds.
+  The reused-directory PNG now matches the clean build, a missing source fails.
+  Review also matched generated classic, modern and explicit-index cases. Tests
+  bind the final bytes to the PPTX picture and exercise priority and reversal.
