@@ -18,23 +18,34 @@
    only when removing it would duplicate logic or restore an import cycle. Avoid a
    second package hierarchy. The developer tools are excluded from runtime packaging.
 
-## Queue
+## Task pool
 
-- Break poster planning and legacy typography cycles. Review flat, flow and legacy callers.
-- Share raster mathematics and remove the picture cycle. Keep independent plate policies.
-- Untangle font measurement, fitting, drawing and persisted keys.
-- Remove duplicate dialect selection, catalogue registration cycles and placement callbacks.
-- Compare source inventory, quantity parsing, evidence interpolation, page geometry,
-  chart validation and plan compilation. Preserve different source rules explicitly.
-- Consolidate runner stages, logs, hashing and output inventories. Test stale outputs,
-  failed refreshes, warm hits and isolation. Audit renderer discovery and cache keys.
-- Verify full and pruned routes, release fixtures and package integrity after integration.
+| State | Work and verification |
+| --- | --- |
+| Done | Separate measured poster review, contracts and legacy families. Exercise modern, flat and legacy callers. |
+| Done | Resolve paper, typography, catalogue and placement cycles. Compare seeded outputs and native XML. |
+| Done | Share source inventory, evidence scale, chart checks, binding and common marks. Keep storyboard and poster copy rules separate. |
+| Done | Bind stage reports, cache keys, current outputs and render profiles. Reproduce stale input, failed refresh and variant cases. |
+| Done | Isolate per-page random streams. Consolidate color arithmetic, measured sheet geometry and text grouping. |
+| Done | Enforce import ownership, process ownership, duplicate checks, pruned imports and cold output comparisons. |
+| Integration | Check the final tree against the release kit, isolated CLI workloads and an exported archive. See the closing record. |
 
 ## Product decisions
 
-No change to auto family precedence, typography, thresholds, legacy variants, visual
-approval semantics or automatic retry policy without a separate product decision.
-The legacy content_plan deck bridge remains callable.
+- Preserve both the historical content_plan deck bridge and dedicated deck entry.
+  The generic annotated classic conversion can reject evidence_basis on v5.0.
+  Aligning the dialects or retiring the bridge needs an external contract decision.
+- Plain legacy plans accept some absent evidence and a separately edited source
+  hash. Requiring new fields would change old inputs. Keep strict storyboard
+  verification. Decide separately how to handle corrupt or obsolete human reviews
+  before allowing automated repair or replacement of approval records.
+- Keep the measured print, flat, dialect and legacy layouts. Their fit objectives,
+  fallback precedence, seat of the title, emphasis and ink rounding differ.
+  Merging these large search functions or changing thresholds would need visual
+  acceptance examples beyond the ten release fixtures. No visual policy was tuned.
+- Keep explicit renderer choice, process timeouts and the existing fallback policy.
+  Do not interpret old files as success when an argument parser or preflight
+  exits without a current output destination.
 
 ## Poster planning
 
@@ -287,3 +298,18 @@ matching misregistration plates use different predicates. Independent review
 matched text groups on all 74 pages, 222 geometry cases, 93 sheet samples, 13
 span XML outputs, five posters and 33 highlights. Another 1,250 probes matched
 the v5.0 release. No generated art or copy rules changed.
+
+## Enforced boundaries and release checks
+
+- The AST check now rejects copied cross-module bodies of at least three
+  statements, unknown subprocess owners and runtime scripts missing from Git.
+  The graph identifies the six process owners separately from its import graph.
+  Physically pruned tests load 76 deck-side and 70 poster-side modules from
+  separate temporary roots. Both include the same 44 shared modules.
+- Cold audit comparison now requires audit mode, a single fresh render, successful
+  reports, current file hashes, exact preview count and correct QA binding. It
+  includes whole PPTX archives, editable parts, plans, native styles, images and
+  review sheets. Two earlier 74-page candidate runs matched all 1,577 digests.
+- Independent review found a time-dependent ZIP timestamp in a synthetic test.
+  Fixed ZipInfo metadata and repeated with a delay across timestamp boundaries.
+  Python 3.12 passed offline architecture checks. Local full tests use 3.14.

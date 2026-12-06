@@ -33,19 +33,56 @@ def build(root, kit, out, case):
     print(case, flush=True)
 
 
+def stable_files(folder, presentation):
+    """Check editable output, authored plans, review sheets and both QA passes."""
+    for path in sorted(folder.rglob("*")):
+        name = path.relative_to(folder).as_posix()
+        if not path.is_file() or name.startswith("preview/") or path.suffix == ".log":
+            continue
+        if name in {"timings.json", "run-manifest.json", "summary.json"}:
+            continue  # invocation time, source code hashes and output directory
+        data = path.read_bytes()
+        if name in {"qa.json", "qa-rendered.json"}:
+            report = json.loads(data)
+            if Path(report.pop("deck")).resolve() != presentation.resolve():
+                raise ValueError(f"wrong QA binding in {path}")
+            data = json.dumps(report, sort_keys=True).encode()
+        yield name, sha256(data).hexdigest()
+
+
+def verify_manifest(folder, manifest, presentation):
+    hashes = manifest["artifact_hashes"]
+    if manifest["exit_code"] or presentation.name not in hashes:
+        raise ValueError(f"incomplete manifest in {folder}")
+    for name, expected in hashes.items():
+        path = (folder / name).resolve()
+        if not path.is_relative_to(folder.resolve()) or sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"unverified artifact {folder / name}")
+
+
 def snapshot(out):
     result = {}
     for case, count in CASES.items():
         folder = out / case
-        for name in ("run.json", "run-manifest.json"):
-            if json.loads((folder / name).read_bytes())["status"] != "RENDERED_QA_PASS":
-                raise ValueError(f"failed audit in {folder / name}")
+        run = json.loads((folder / "run.json").read_bytes())
+        manifest = json.loads((folder / "run-manifest.json").read_bytes())
+        if any(record["status"] != "RENDERED_QA_PASS" for record in (run, manifest)):
+            raise ValueError(f"failed audit in {folder}")
+        if manifest["parameters"]["mode"] != "audit" or run["render"] != "RENDERED_ONCE":
+            raise ValueError(f"expected a cold render in {folder}")
+        presentation = folder / (route(case) + ".pptx")
+        for required in ("qa.json", "qa-rendered.json", "layout.json", "content-plan.json"):
+            if not (folder / required).is_file():
+                raise ValueError(f"missing audit output {folder / required}")
+        verify_manifest(folder, manifest, presentation)
+        for name, digest in stable_files(folder, presentation):
+            result[f"{case}/{name}"] = digest
         pages = sorted((folder / "preview").glob("page-*.png"))
         if len(pages) != count:
             raise ValueError(f"{case} expected {count} pages, got {len(pages)}")
         for page in pages:
             result[f"{case}/{page.name}"] = sha256(page.read_bytes()).hexdigest()
-        with zipfile.ZipFile(folder / (route(case) + ".pptx")) as package:
+        with zipfile.ZipFile(presentation) as package:
             for part in package.namelist():
                 if part.startswith("ppt/"):
                     result[f"{case}/{part}"] = sha256(package.read(part)).hexdigest()

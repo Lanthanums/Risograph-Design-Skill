@@ -1,7 +1,7 @@
 import ast
 import unittest
 
-from check import cycles, imports, graph, reachable
+from check import cycles, duplicate_bodies, imports, graph, process_owners, reachable
 
 
 class ArchitectureTests(unittest.TestCase):
@@ -47,3 +47,12 @@ class ArchitectureTests(unittest.TestCase):
         self.assertEqual(validate_reading(plan), [])
         plan["reading_order"][0]["order"] = 2
         self.assertIn("Reading order indices are not sequential", validate_reading(plan))
+
+    def test_duplicate_functions_and_process_owners(self):
+        trees = {
+            "a": ast.parse("def f(x):\n    'doc'\n    y = x + 1\n    z = y * y\n    return z"),
+            "b": ast.parse("import subprocess\ndef nested():\n    def g(x):\n        y=x+1\n        z=y*y\n        return z"),
+        }
+        self.assertEqual(process_owners(trees), {"b"})
+        self.assertEqual(list(duplicate_bodies(trees)), ["duplicate body a.f line 1, b.g line 3"])
+        self.assertFalse(list(duplicate_bodies({"a": trees["a"], "c": ast.parse("def g(x): return x")})))

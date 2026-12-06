@@ -47,10 +47,46 @@ def undefined_globals(path):
                 yield f"{path.name} {scope.get_name()} uses undefined {symbol.get_name()}"
 
 
-def graph():
-    files = {p.stem: p for p in SCRIPTS.glob("*.py")}
-    return {name: set(imports(ast.parse(p.read_bytes(), filename=str(p)))) & files.keys()
-            for name, p in sorted(files.items())}
+def parse_scripts():
+    return {p.stem: ast.parse(p.read_bytes(), filename=str(p)) for p in sorted(SCRIPTS.glob("*.py"))}
+
+
+def graph(trees=None):
+    if trees is None:
+        trees = parse_scripts()
+    return {name: set(imports(tree)) & trees.keys() for name, tree in trees.items()}
+
+
+def duplicate_bodies(trees):
+    """Catch copied implementations across modules, ignoring docstrings and formatting."""
+    groups = {}
+    for name, tree in trees.items():
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            body = node.body[1:] if ast.get_docstring(node) is not None else node.body
+            block = ast.Module(body=body, type_ignores=[])
+            if sum(isinstance(child, ast.stmt) for child in ast.walk(block)) < 3:
+                continue
+            groups.setdefault(ast.dump(block), []).append((name, node.name, node.lineno))
+    for locations in groups.values():
+        if len({module for module, _, _ in locations}) > 1:
+            yield "duplicate body " + ", ".join(f"{m}.{f} line {line}" for m, f, line in locations)
+
+
+# Keep process boundaries separate from imports. Variant children receive no --variants.
+PROCESSES = {
+    "bench": ("deck_run", "poster_run"),
+    "build_poster": ("render",),
+    "doctor": ("Python probe",),
+    "poster_run": ("poster_run single variant",),
+    "render": ("LibreOffice", "Node kit", "pdftoppm"),
+    "run_stages": ("render for posters",),
+}
+
+
+def process_owners(trees):
+    return {name for name, tree in trees.items() if "subprocess" in imports(tree)}
 
 
 def reachable(edges, start):
@@ -96,9 +132,13 @@ def main():
     parser.add_argument("--write-manifest", action="store_true")
     parser.add_argument("--graph", action="store_true", help="print the full dependency map")
     args = parser.parse_args()
-    edges = graph()
+    trees = parse_scripts()
+    edges = graph(trees)
     owner = owners()
-    errors = []
+    errors = list(duplicate_bodies(trees))
+    changed = process_owners(trees) ^ PROCESSES.keys()
+    if changed:
+        errors.append(f"review subprocess map for {sorted(changed)}")
     for name, deps in edges.items():
         errors.extend(undefined_globals(SCRIPTS / (name + ".py")))
         if args.graph:
@@ -106,12 +146,18 @@ def main():
         for dep in sorted(deps):
             if owner[dep] not in ("shared", owner[name]) and dep not in DISPATCH.get(name, ()):
                 errors.append(f"cross-route dependency {name} -> {dep}")
+    if args.graph:
+        for source, targets in PROCESSES.items():
+            print(f"process {source} -> {', '.join(targets)}")
     components = cycles(edges)
     if components:
         errors.append(f"import cycles {sorted(components)}")
     path = ROOT / "MANIFEST.json"
     expected = manifest()
-    if args.write_manifest:
+    for name in edges:
+        if f"scripts/{name}.py" not in expected:
+            errors.append(f"untracked runtime module {name}")
+    if args.write_manifest and not errors:
         path.write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8", newline="\n")
     actual = json.loads(path.read_bytes())
     if actual != expected:
