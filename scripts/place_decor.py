@@ -36,6 +36,8 @@ sys.dont_write_bytecode = True
 import math
 
 import elements as E
+from element_dialects import DIALECTS, MOOD_ARCHETYPES, element_pool
+from element_runtime import free_rects
 import layout as lay
 from canvas import DECK_CANVAS
 
@@ -167,12 +169,8 @@ class Placer:
     # ---------------------------------------------------------------- pools
     def _split_pools(self, primary, secondary):
         """Rule F: primary pool and a strictly rationed secondary pool."""
-        if self.canvas.artifact == 'poster':
-            import poster_legacy_compose as compose
-        else:
-            import compose
-        full = compose.element_pool(primary, secondary)
-        prim_names = {n for _r, n in compose.element_pool(primary, primary)}
+        full = element_pool(primary, secondary)
+        prim_names = {n for _r, n in element_pool(primary, primary)}
         main = [(r, n) for r, n in full if n in prim_names]
         side = [(r, n) for r, n in full if n not in prim_names]
         return {"main": main, "side": side}
@@ -467,9 +465,61 @@ class Placer:
         return 0
 
     def _free_boxes(self):
-        if self.canvas.artifact == 'poster':
-            import poster_legacy_compose as compose
-        else:
-            import compose
         extra = [o["rect"] for o in self.placed]
-        return compose.free_rects(self.rects + extra, TEXT_PAD, canvas=self.canvas)
+        return free_rects(self.rects + extra, TEXT_PAD, canvas=self.canvas)
+
+
+def plan_page(archetype, primary, secondary, scenario, rnd, text_rects, *,
+              dens, taken_area, archetype_kind, canvas, exclusions, candidates,
+              graphic_rect, graphic_element, graphic_recipe):
+    """Place decorations in seeded order with the route's density and canvas."""
+    kind = archetype_kind or archetype
+    mood = kind in MOOD_ARCHETYPES
+
+    items = []
+    for t in text_rects:
+        if isinstance(t, dict):
+            items.append(t)
+        else:
+            items.append({"rect": tuple(t), "text": "", "size": 0.0})
+    # the tier listens to the COPY, not the chrome: header/footer labels and
+    # page numbers are not content words
+    words = sum(word_count(it.get("text", "")) for it in items if not it.get('duplicate_layer')
+                if canvas.artifact == "poster" or
+                50 <= (it["rect"][1] + it["rect"][3]) / 2.0 <= 478)
+
+    placer = Placer(items, scenario, primary, secondary, rnd,
+                       words=words, taken_area=taken_area, mood=mood, canvas=canvas)
+    valid=element_pool(primary,secondary,exclusions,candidates)
+    allowed={name for _role,name in valid}
+    placer._pools={key:[(role,name) for role,name in pool if name in allowed]
+                   for key,pool in placer._pools.items()}
+    placer.precise = DIALECTS[primary]["stroke"] == "precise"
+    # the scenario profile stays as a second ceiling (rule B caps win when
+    # tighter); chrome area counts into the budget (rule E)
+    placer.area_cap = min(dens["max_area"], placer.area_cap)
+    scale = dens["element_scale"] * DIALECTS[primary]["density_bias"]
+
+    if graphic_rect:
+        composed=False
+        if canvas.artifact=='poster' and not graphic_element:
+            import graphic_recipes
+            composed=graphic_recipes.place(placer,graphic_rect,primary,graphic_recipe)
+        if not composed:
+            placer.place_composition(graphic_rect, graphic_element)
+    att_lo, att_hi = dens["attached"]
+    composition_items=[p for p in placer.placed if p.get('group')=='composition']
+    attached_count=rnd.randint(att_lo, att_hi)
+    if composition_items:
+        # A planned figure already supplies the main graphic. A singleton counts
+        # as a standalone detail in layout QA; budget it before adding accents.
+        attached_count=min(attached_count,max(0,placer.micro_cap-(len(composition_items)==1)))
+    placer.attach(max_count=attached_count, element_scale=scale)
+    if not composition_items:
+        placer.place_hero(element_scale=scale,
+                          min_room=dens.get("hero_min_room", 0.12))
+        placer.place_group(element_scale=scale)
+    main_names={n for _,n in placer._pools['main']}
+    for item in placer.placed:
+        item['dialect']=primary if item['name'] in main_names else secondary
+    return placer.placed

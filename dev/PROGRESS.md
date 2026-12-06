@@ -63,3 +63,13 @@ with deck marks, so common drawing primitives no longer call the fitting layer.
 The documented typefit.draw interface remains. Nine tests passed. A local comparison
 of 18 font, weight and text combinations and native Venn XML was identical. Independent
 measure_text checks covered fitting, explicit widths and missing fonts.
+
+## Element catalogue and placement
+
+One registry loads elements_a before elements_b in either import order. elements
+provides the public catalogue and render CLI. element_dialects selects the safe pool,
+place_decor owns placement and the route entrypoints keep their density and canvas
+rules. Removed the CLI's second-copy repair. No cycle exemptions remain. Shared
+upward edges are restricted to the two validators. All 74 seeded element images and
+72 route/dialect combinations matched v5.0. Independent checks matched import order,
+five CLI queries and a rendered group C sheet. Twelve tests passed.

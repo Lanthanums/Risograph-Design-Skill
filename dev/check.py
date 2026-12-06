@@ -53,9 +53,11 @@ def cycles(edges):
             for m, deps in paths.items() if m in deps}
 
 
-# Delete entries as each pre-existing component is broken.
-BASELINE = {
-    "compose element_runtime elements elements_b graphic_recipes place_decor poster_legacy_compose",
+# Shared validators dispatch by artifact. The old plan CLI can compile deck input.
+DISPATCH = {
+    "layout_check": {"poster_review", "poster_layouts", "compose"},
+    "qa": {"poster_review", "deck_chart_qa", "deck_qa"},
+    "content_plan": {"deck_content_plan"},
 }
 
 
@@ -84,11 +86,11 @@ def main():
         if args.graph:
             print(f"{owner[name]:6} {name} -> {' '.join(sorted(deps))}")
         for dep in sorted(deps):
-            if owner[name] != "shared" and owner[dep] not in ("shared", owner[name]):
-                if (name, dep) != ("content_plan", "deck_content_plan"):
-                    errors.append(f"cross-route dependency {name} -> {dep}")
-    if cycles(edges) != BASELINE:
-        errors.append(f"unexpected cycle inventory {sorted(cycles(edges))}")
+            if owner[dep] not in ("shared", owner[name]) and dep not in DISPATCH.get(name, ()):
+                errors.append(f"cross-route dependency {name} -> {dep}")
+    components = cycles(edges)
+    if components:
+        errors.append(f"import cycles {sorted(components)}")
     path = ROOT / "MANIFEST.json"
     expected = manifest()
     if args.write_manifest:
@@ -97,7 +99,7 @@ def main():
     if actual != expected:
         errors.append("manifest differs " + str(sorted(k for k in actual.keys() | expected.keys()
                                                        if actual.get(k) != expected.get(k))))
-    print(len(edges), "modules,", sum(map(len, edges.values())), "edges,", len(cycles(edges)), "cycles")
+    print(len(edges), "modules,", sum(map(len, edges.values())), "edges,", len(components), "cycles")
     if errors:
         raise SystemExit("\n".join(errors))
 

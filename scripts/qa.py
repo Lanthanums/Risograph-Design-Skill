@@ -387,12 +387,10 @@ def budget_checks(rep, slide, i, args, canvas=None):
         # Both ends are legal, the band between them is not: that is where
         # confetti lives, so nothing may land in "near" and "far" at once.
         try:
-            if canvas.artifact == 'poster':
-                import poster_legacy_compose as compose
-            else:
-                import compose
+            from element_dialects import ATTACH_NEAR
+            from element_runtime import free_rects
             rects = [t["rect"] for t in tm.audit(slide, mode="ink")]
-            gaps = compose.free_rects(rects, lay.TEXT_PROTECTION, canvas=canvas)[:3]
+            gaps = free_rects(rects, lay.TEXT_PROTECTION, canvas=canvas)[:3]
             biggest = max(lay.area(lay.obb(s2)) for s2 in deco)
 
             def gap_to(r, ob):
@@ -410,7 +408,7 @@ def budget_checks(rep, slide, i, args, canvas=None):
                     ob=(min(r[0] for r in members),min(r[1] for r in members),
                         max(r[2] for r in members),max(r[3] for r in members))
                 d = min((gap_to(t, ob) for t in rects), default=1e9)
-                ok = (d <= compose.ATTACH_NEAR or d >= 90.0
+                ok = (d <= ATTACH_NEAR or d >= 90.0
                       or lay.area(ob) >= biggest - 1e-6
                       or any(lay.intersection(ob, lay.inflate(g, 6.0))
                              for g in gaps))

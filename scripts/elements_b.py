@@ -3,7 +3,7 @@
 
 Why this file exists
 --------------------
-elements.py carries the three dialects that were reverse-engineered from finished
+elements_a.py carries the three dialects that were reverse-engineered from finished
 posters (collage A, doodle-journal B, Swiss-geometric C). The remaining families
 live here and register into the same registry through the same decorator, so the
 composer cannot tell which file an element came from:
@@ -51,7 +51,7 @@ import sys
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import elements as E
+import elements_a as E
 import textmetrics as tm
 
 
@@ -1521,16 +1521,10 @@ def el_dialog_box(ink, ink2, paper, size, rng, **kw):
 
 
 # --------------------------------------------------------------- module API
-# This module does NOT keep a registry of its own — E.element has already filled
-# the one in elements.py, and everything below is a view onto that same dict.
-# The alias exists so that elements.register_module(elements_b) finds the entries
-# on the documented integration path: when elements.py runs as a script it is
-# `__main__`, so `import elements` here pulls in a *second* copy of it, and the
-# registrations land in that copy. (elements.load_siblings() merges the same
-# second copy back for the CLI; this alias keeps the direct call honest too.)
+# The base generators are registered before this module in every import order.
 REGISTRY = E.REGISTRY
 
-# The elements defined in this file (elements.py's functions report a different
+# The elements defined in this file (elements_a.py's functions report a different
 # __module__, so this stays stable however the module was imported).
 OWN_ELEMENTS = tuple(sorted(m["name"] for m in E.REGISTRY.values()
                             if m["fn"].__module__ == __name__))
