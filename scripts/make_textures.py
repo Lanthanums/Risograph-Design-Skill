@@ -33,6 +33,8 @@ The grain is high-entropy noise: PNG cannot compress it. A 1920x1080 page is
 projection size. JPEG is therefore the default.
 """
 import argparse
+from copy import copy
+from functools import cached_property
 import hashlib
 from artifact_io import sha
 import json
@@ -104,6 +106,24 @@ class Ctx:
         self.title_mid=blend(title_base,self.paper,.84)
         self.title_back=blend(title_base,self.paper,.54)
 
+    # Direct drawing helpers also accept a plain context. Token-only callers
+    # and seeded page renders never need these fallback streams.
+    @cached_property
+    def rng(self):
+        return random.Random()
+
+    @cached_property
+    def noise(self):
+        return np.random.RandomState()
+
+    def for_page(self, base_seed, page):
+        """Keep the original MT19937 sequences local to one render, including quiet zones."""
+        seed = seed_for(base_seed, page)
+        ctx = copy(self)
+        ctx.rng = random.Random(seed)
+        ctx.noise = np.random.RandomState(seed % (2 ** 32))
+        return ctx
+
     def u(self, v):
         return int(round(v * self.s))
 
@@ -124,23 +144,17 @@ def seed_for(base_seed, page):
     return base_seed * 1000003 + page * 7919
 
 
-def reseed(base_seed, page):
-    s = seed_for(base_seed, page)
-    random.seed(s)
-    np.random.seed(s % (2 ** 32))
-
-
 def paper_base(ctx, color=None):
     color = color or ctx.paper
     img = Image.new("RGB", (ctx.W, ctx.H), color)
     arr = np.array(img).astype(np.int16)
-    arr = arr + np.random.normal(0, 5.5, (ctx.H, ctx.W, 1))
-    low = np.random.normal(0, 1, (ctx.H // 12, ctx.W // 12))
+    arr = arr + ctx.noise.normal(0, 5.5, (ctx.H, ctx.W, 1))
+    low = ctx.noise.normal(0, 1, (ctx.H // 12, ctx.W // 12))
     low_img = Image.fromarray(
         ((low - low.min()) / (np.ptp(low) + 1e-9) * 255).astype(np.uint8)
     ).resize((ctx.W, ctx.H), Image.BILINEAR)
     arr = arr + ((np.array(low_img).astype(np.int16) - 128) * 0.045)[:, :, None]
-    flecks = np.random.random((ctx.H, ctx.W)) < 0.0006
+    flecks = ctx.noise.random((ctx.H, ctx.W)) < 0.0006
     arr[flecks] = arr[flecks] - 26
     return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
 
@@ -167,13 +181,13 @@ def overprint_circle(ctx, base, cx, cy, r, color):
     d = ImageDraw.Draw(mask)
     pts = []
     for a in range(0, 360, 2):
-        rr = ctx.u(r) + random.uniform(-1.2, 1.2) * ctx.s
+        rr = ctx.u(r) + ctx.rng.uniform(-1.2, 1.2) * ctx.s
         rad = math.radians(a)
         pts.append((ctx.u(cx) + rr * math.cos(rad), ctx.u(cy) + rr * math.sin(rad)))
     d.polygon(pts, fill=255)
     m = np.array(mask).astype(np.float32) / 255.0
-    m = m * np.clip(np.random.normal(1.0, 0.05, (ctx.H, ctx.W)), 0.75, 1.0)
-    holes = np.random.random((ctx.H, ctx.W)) < 0.0012
+    m = m * np.clip(ctx.noise.normal(1.0, 0.05, (ctx.H, ctx.W)), 0.75, 1.0)
+    holes = ctx.noise.random((ctx.H, ctx.W)) < 0.0012
     m[holes] = m[holes] * 0.35
     mask = Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8))
     solid = Image.new("RGB", (ctx.W, ctx.H), color)
@@ -204,7 +218,7 @@ def halftone(ctx, base, cx, cy, n, spacing, r_max, color, dirx, diry, falloff,
             k = max(0.0, min(1.0, 1.0 - t))
             if radius is not None:
                 k *= max(0.0, min(1.0, 1.0 - math.hypot(x - cx, y - cy) / radius))
-            r = r_max * (k ** 0.75) * (1 + random.uniform(-jitter, jitter))
+            r = r_max * (k ** 0.75) * (1 + ctx.rng.uniform(-jitter, jitter))
             if r < 0.5:
                 continue
             X, Y, R = ctx.u(x), ctx.u(y), ctx.u(r)
@@ -501,7 +515,7 @@ def parse_plan_file(path):
 
 
 def render_page(ctx, spec, seed, page):
-    reseed(seed, page)
+    ctx = ctx.for_page(seed, page)
     rev = spec.get("reverse", False)
     base = paper_base(ctx, ctx.inkA if rev else None)
     desc = []
@@ -612,27 +626,24 @@ def cmd_bg(args):
     return 0
 
 
-def paper_base_for(ctxless, color):
+def paper_base_for(ctxless, color, seed=None):
     w, h = ctxless
     img = Image.new("RGB", (w, h), color)
     arr = np.array(img).astype(np.int16)
-    arr = arr + np.random.normal(0, 5.0, (h, w, 1))
+    arr = arr + np.random.RandomState(seed).normal(0, 5.0, (h, w, 1))
     return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
 
 
 def cmd_duotone(args):
     palette = PALETTES[args.palette] if args.palette else args.colors.split(",")
     paper, inkA, inkB = hex2rgb(palette[0]), hex2rgb(palette[1]), hex2rgb(palette[2])
-    if args.seed is not None:
-        random.seed(args.seed)
-        np.random.seed(args.seed)
     img = Image.open(args.infile).convert("L")
     w, h = img.size
     k = args.max_dim / max(w, h)
     if k < 1:
         img = img.resize((int(w * k), int(h * k)), Image.LANCZOS)
     w, h = img.size
-    out = paper_base_for(ctxless=(w, h), color=paper)
+    out = paper_base_for(ctxless=(w, h), color=paper, seed=args.seed)
     d = ImageDraw.Draw(out)
     # Pitch is expressed as cells across the long edge, so dot size stays fixed
     # while --max-dim changes the output resolution.

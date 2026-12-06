@@ -252,3 +252,15 @@ current list. The collage routes use collage_pieces.add_marks for print layers.
 Text fitting, emphasis and placement remain local. Independent comparison matched
 91 cases including complete deck, print and flat plans, fallback, page furniture
 and 18 rejected trials. Regression tests exercise restored lists and draw order.
+
+## Texture state
+
+The previous code reseeded two global generators. Tests reproduced both caller
+state corruption and pixel drift in concurrent renders. A per-page shallow copy
+holds independent Python and NumPy MT19937 streams, preserving the draw sequence
+through circles, fields, quiet zones and registration. Direct drawing allocates
+its own fallback streams lazily. Duotone owns its own noise. No callers of the
+internal reseed helper remain. A lock would have serialized independent renders.
+Independent review matched 81 samples, 162 threaded replays, three full-size
+JPEGs and three duotone PNGs. The bundled selftest and the post-review comparison
+of 1,075 color and texture samples against v5.0 passed.
