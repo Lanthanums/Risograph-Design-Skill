@@ -13,6 +13,7 @@ from place_decor import word_count
 from poster_primitives import torn,ink_path,bounds
 import poster_native_recipes as recipes
 
+from poster_metrics import voids, validate_reading
 from poster_contract import CONTROLS,describe_spec,canonical
 
 class CapacityError(ValueError):
@@ -37,7 +38,7 @@ def settings(spec):
     return dialect,reason
 
 def preflight(spec, measured=True, plan=None, diagnostic=None):
-    from poster_direction import content_roles
+    from poster_design import content_roles
     roles=content_roles(spec['content'],spec.get('art_direction',{}).get('roles'));words=sum(word_count(r['text']) for r in roles)
     candidates=[r['source'] for r in roles if r['role'] in ('argument','source','meta','facts')]
     result=dict(fields=len(roles),words=round(words,1),estimated_capacity='measure required' if words<260 and len(roles)<24 else 'high pressure; measure before rendering',
@@ -67,47 +68,11 @@ def preflight(spec, measured=True, plan=None, diagnostic=None):
         result.update(target_words=target,column_budgets=budgets,estimated_capacity=f'Target <= approximately {target} words; current {words:g} words',calibration='Measured current canvas/fonts/columns and module overhead; word target is an estimate, not permission to delete copy. Uneven columns need local edits.')
     return result
 
-def voids(p,objects=None):
-    x,y,x1,y1=p['canvas']['safe'];H=p['canvas']['height'];intervals=[]
-    for o in objects or p['objects']:
-        if o.get('duplicate_of') or o.get('layer')=='surface' or o['role'] in ('structure','navigation'):continue
-        if o['kind']=='text' or o['role'] in ('graphic','data','relation'):
-            r=o['rect']
-            if r[2]>x and r[0]<x1:intervals.append((max(y,r[1]),min(y1,r[3])))
-    if p.get('version') in ('3.6','3.7','3.8') and intervals:
-        y1=min(y1,max(v[1] for v in intervals));y=max(y,min(v[0] for v in intervals))
-    intervals.sort();gaps=[];end=y
-    for a,b in intervals+[(y1,y1)]:
-        if a>end and a>H*.2 and end<H*.85 and a-end>H*.08:
-            r=[x,end,x1,a]
-            intentional=any(v['rect'][1]<=end+1 and v['rect'][3]>=a-1 for v in p.get('intentional_voids',[]))
-            gaps.append(dict(rect=r,share=round((a-end)/H,4),intentional=intentional))
-        end=max(end,b)
-    return gaps
-
-def validate_reading(p):
-    by={o['id']:o for o in p['objects']};nodes=p['reading_order'];errors=[]
-    if [n['order'] for n in nodes]!=list(range(1,len(nodes)+1)):errors.append('Reading order indices are not sequential')
-    expected=set(p.get('reading_graph',{}).get('node_ids',[]))
-    if {n['region'] for n in nodes}!=expected:errors.append('Reading order misses a region')
-    last=(-1,-1,-1)
-    for n in nodes:
-        members=[by[k] for k in n['objects'] if k in by]
-        if not members:errors.append('Missing reading node '+n['region']);continue
-        actual_y=min(o['rect'][1] for o in members);actual_x=min(o['rect'][0] for o in members)
-        key=(n['band'],n['column'],actual_y)
-        if key<last:errors.append('Reading order geometry inversion at '+n['region'])
-        if n['band']==2 and abs(actual_x-n['x'])>2:errors.append('Reading column moved at '+n['region'])
-        last=key
-    edge_pairs=[[a['region'],b['region']] for a,b in zip(nodes,nodes[1:])]
-    if p.get('reading_graph',{}).get('edges')!=edge_pairs:errors.append('Reading order graph edges differ')
-    return errors
-
 def make_plan(spec):
     if spec.get('mode','infographic')=='infographic' and 'modules' in spec.get('content',{}):
         from infographic import make_plan as infographic_plan
         return infographic_plan(spec)
-    from poster_direction import INKS,ARCHETYPES,content_roles,select_archetype,digest,contrast
+    from poster_design import INKS,ARCHETYPES,content_roles,select_archetype,digest,contrast
     spec,contract_warnings=canonical(spec)
     dialect,reason=settings(spec);a=spec['art_direction'];c=spec['content'];meta=spec.get('meta',{});seed=meta.get('seed',1)
     if not isinstance(seed,int) or isinstance(seed,bool):raise ValueError('meta.seed requires an integer')

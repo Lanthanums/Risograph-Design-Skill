@@ -2,10 +2,9 @@
 import sys
 sys.dont_write_bytecode = True
 import random
-import re
 
 import riso_kit as rk
-import textmetrics as tm
+from poster_editorial import Typesetter, metadata, compose
 import typefit as tf
 
 FAMILIES = ('type_led','image_led','editorial_event','data_poster','manifesto_quote','explainer')
@@ -66,42 +65,6 @@ def layout_options(raw=None):
     return out
 
 
-class Typesetter:
-    def __init__(self,slide,theme,canvas,text_bleed=(),alignment='l'):
-        self.slide,self.th,self.canvas=slide,theme,canvas
-        self.text_bleed=set(text_bleed)
-        self.alignment=alignment
-        self.roles=[]
-
-    def measure(self,role,value,w,max_h,size,display=False,minimum=16,bold=False,index=None):
-        family=(self.th.f_heading if re.search(r'[\u3400-\u9fff]',str(value))
-                else self.th.f_display) if display else self.th.f_body
-        if role in self.text_bleed:w=self.canvas.width
-        offset=(lambda sz:max(rk.misreg_offsets(sz,'reverse' if self.th.on_red else 'print'))) if display else None
-        return tf.fit(value,family,size,w,max_h,minimum=minimum,bold=bold,
-                      role='poster '+role,block_index=index,offset=offset)
-
-    def put_fit(self,role,f,x,y,w,display=False,index=None):
-        if role in self.text_bleed:x,w=0,self.canvas.width
-        names=[]
-        if self.slide is not None:
-            shapes=tf.draw(self.slide,x,y,w,f,self.th,display=display,
-                           alignment=self.alignment,role='poster',block_index=index)
-            for i,sh in enumerate(shapes):
-                sh.name=f'poster[{role}]/block={index}/shape={i}/'+sh.name
-                names.append(sh.name)
-        self.roles.append({'role':role,'block_index':index,'order':len(self.roles),
-                           'text':f.text,'font':f.font,'size':f.size,'lines':list(f.lines),
-                           'rect':[x,y,x+w,y+f.height],'alignment':self.alignment,
-                           'shapes':names})
-        return y+f.height
-
-    def put(self,role,value,x,y,w,max_h,size,display=False,minimum=16,bold=False,index=None):
-        if value is None or str(value).strip()=='':return y
-        return self.put_fit(role,self.measure(role,value,w,max_h,size,display,minimum,bold,index),
-                            x,y,w,display,index)
-
-
 def body_blocks(content):
     blocks=[]
     if content.get('body'):
@@ -114,19 +77,6 @@ def body_blocks(content):
     for b in content.get('data',[]):
         blocks.append(('block','\n'.join(str(b[k]) for k in ('label','value') if k in b)))
     return blocks
-
-
-def metadata(content):
-    out=[str(content[k]) for k in ('date','venue') if content.get(k)]
-    raw=content.get('metadata')
-    if isinstance(raw,dict):
-        out.extend(str(k)+': '+str(v) for k,v in raw.items())
-    elif isinstance(raw,list):
-        out.extend(str(v) for v in raw)
-    elif raw:
-        out.append(str(raw))
-    return '\n'.join(out)
-
 
 
 def compose_poster(slide,content,theme,canvas,family,seed,image_path=None,layout=None):
@@ -142,8 +92,7 @@ def compose_poster(slide,content,theme,canvas,family,seed,image_path=None,layout
     if family=='explainer':
         if content.get('full_bleed_reason'):
             raise ValueError('explainer uses inset images; full_bleed_reason requires family image_led')
-        import poster_editorial
-        return poster_editorial.compose(slide,content,theme,canvas,options,image_path)
+        return compose(slide,content,theme,canvas,options,image_path)
     x0,y0,x1,y1=canvas.safe
     w,h=x1-x0,y1-y0;short=min(canvas.width,canvas.height)
     gap=short*.025

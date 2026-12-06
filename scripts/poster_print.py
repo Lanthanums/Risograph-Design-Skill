@@ -74,7 +74,7 @@ def fit_title(value, face, width, ceiling, floor, max_lines, max_height, leading
 
 
 def make_plan(spec, *, flat=False):
-    from poster_direction import INKS, digest
+    from poster_design import INKS, digest
     from source_profile import profile, choose_form
     from evidence_scale import scale
 
@@ -512,7 +512,7 @@ def make_plan(spec, *, flat=False):
         p['capacity'] = dict(columns=[dict(column=1, height=needed, measured=needed, available=available,
                                            words=0)])
         # A hole the spacing rules did not prevent counts as unused sheet.
-        from poster_flow import voids
+        from poster_metrics import voids
         if any(not gap['intentional'] for gap in voids(p)):
             p['layout']['unused'] = max(p['layout']['unused'], H * .03)
         return p
@@ -596,7 +596,7 @@ def make_plan(spec, *, flat=False):
     p['hero']['share'] = sum((o['rect'][3] - o['rect'][1]) * (o['rect'][2] - o['rect'][0]) for o in objs
                              if o['id'] in p['hero']['object_ids']) / canvas.area
     p['scale_ladder']['actual'] = sorted({o['fit']['size'] for o in objs if o['kind'] == 'text'}, reverse=True)
-    from poster_flow import voids
+    from poster_metrics import voids
     p['voids'] = voids(p)
     p['coordination'] = dict(fails=[])
     p['composition_signature'] = digest([dict(id=o['id'], rect=o['rect']) for o in objs])
@@ -611,7 +611,7 @@ def make_plan(spec, *, flat=False):
         p['micro_layer'] = [dict(kind=k, role=r) for k, r in (('paper', 'torn reading faces'), ('ink', 'spot fields'),
                                                               ('registration', 'title overprint'),
                                                               ('furniture', 'crop marks and colour bar'))]
-    from infographic import assess
+    from poster_metrics import assess
     from evidence_style import signature
     p['infographic_metrics'] = assess(p)
     p['infographic_metrics']['dialect_signature'] = signature(p)

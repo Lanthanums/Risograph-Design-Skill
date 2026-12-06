@@ -35,3 +35,12 @@
 No change to auto family precedence, typography, thresholds, legacy variants, visual
 approval semantics or automatic retry policy without a separate product decision.
 The legacy content_plan deck bridge remains callable.
+
+## Poster planning
+
+Moved the exact source walker and ink/archetype decisions to poster_design and the
+read-only plan checks to poster_metrics. Legacy layout families use the same
+poster_editorial typesetter. Consumers import their direct dependencies. This avoids
+callbacks through both planners. Two cycles removed. Four tests passed. Independent
+poster-repair draft comparison matched the v5.0 plan, source, preflight, summary
+and both images byte for byte.

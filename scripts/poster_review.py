@@ -12,7 +12,7 @@ import re
 from PIL import Image,ImageFilter
 import layout as lay
 import textmetrics as tm
-from poster_direction import contrast,digest
+from poster_design import contrast,digest
 
 RUBRIC=['thumbnail_hero','hierarchy_scale','role_treatment','graphic_meaning','ink_accent_overprint','micro_print','rhythm_whitespace','grid_alignment','readability']
 
@@ -48,7 +48,7 @@ def check_slide(slide,idx,canvas,p):
     fails=[];warns=[];texts=tm.audit(slide,mode='ink' if regional else 'box');by={o['id']:o for o in p['objects']}
     from poster_dialects import validate_plan
     if modern:
-        from poster_flow import validate_reading,voids
+        from poster_metrics import validate_reading,voids
         fails.extend(validate_reading(p))
     elif regional:fails.extend(validate_plan(p))
     shapes=list(slide.shapes)
@@ -212,7 +212,7 @@ def check_slide(slide,idx,canvas,p):
         harmony=assess(dict(p,objects=list(by.values())))
         fails.extend(harmony['fails'])
     if p.get('mode')=='infographic':
-        from infographic import assess
+        from poster_metrics import assess
         measured=assess(dict(p,objects=list(by.values())))
         fails.extend(measured['fails']);warns.extend(measured['warnings'])
         from chart_qa import check as source_chart_check

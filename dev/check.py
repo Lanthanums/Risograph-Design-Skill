@@ -58,8 +58,6 @@ BASELINE = {
     "layout metric_cache riso_kit textmetrics typefit",
     "compose element_runtime elements elements_b graphic_recipes place_decor poster_legacy_compose",
     "deck_paper_stock deck_picture",
-    "poster_editorial poster_layouts",
-    "infographic poster_contract poster_dialects poster_direction poster_flow poster_print",
 }
 
 

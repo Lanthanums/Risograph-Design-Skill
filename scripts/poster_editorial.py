@@ -3,14 +3,62 @@
 No generated copy or factual inference. The source order is preserved within
 columns. Native rules, tabs and connectors encode actual module boundaries.
 """
+import re
 import sys
 sys.dont_write_bytecode = True
 import riso_kit as rk
 import typefit as tf
 
 
+class Typesetter:
+    def __init__(self,slide,theme,canvas,text_bleed=(),alignment='l'):
+        self.slide,self.th,self.canvas=slide,theme,canvas
+        self.text_bleed=set(text_bleed)
+        self.alignment=alignment
+        self.roles=[]
+
+    def measure(self,role,value,w,max_h,size,display=False,minimum=16,bold=False,index=None):
+        family=(self.th.f_heading if re.search(r'[\u3400-\u9fff]',str(value))
+                else self.th.f_display) if display else self.th.f_body
+        if role in self.text_bleed:w=self.canvas.width
+        offset=(lambda sz:max(rk.misreg_offsets(sz,'reverse' if self.th.on_red else 'print'))) if display else None
+        return tf.fit(value,family,size,w,max_h,minimum=minimum,bold=bold,
+                      role='poster '+role,block_index=index,offset=offset)
+
+    def put_fit(self,role,f,x,y,w,display=False,index=None):
+        if role in self.text_bleed:x,w=0,self.canvas.width
+        names=[]
+        if self.slide is not None:
+            shapes=tf.draw(self.slide,x,y,w,f,self.th,display=display,
+                           alignment=self.alignment,role='poster',block_index=index)
+            for i,sh in enumerate(shapes):
+                sh.name=f'poster[{role}]/block={index}/shape={i}/'+sh.name
+                names.append(sh.name)
+        self.roles.append({'role':role,'block_index':index,'order':len(self.roles),
+                           'text':f.text,'font':f.font,'size':f.size,'lines':list(f.lines),
+                           'rect':[x,y,x+w,y+f.height],'alignment':self.alignment,
+                           'shapes':names})
+        return y+f.height
+
+    def put(self,role,value,x,y,w,max_h,size,display=False,minimum=16,bold=False,index=None):
+        if value is None or str(value).strip()=='':return y
+        return self.put_fit(role,self.measure(role,value,w,max_h,size,display,minimum,bold,index),
+                            x,y,w,display,index)
+
+
+def metadata(content):
+    out=[str(content[k]) for k in ('date','venue') if content.get(k)]
+    raw=content.get('metadata')
+    if isinstance(raw,dict):
+        out.extend(str(k)+': '+str(v) for k,v in raw.items())
+    elif isinstance(raw,list):
+        out.extend(str(v) for v in raw)
+    elif raw:
+        out.append(str(raw))
+    return '\n'.join(out)
+
+
 def compose(slide, content, theme, canvas, options, image_path=None):
-    from poster_layouts import Typesetter, metadata
     setter = Typesetter(None, theme, canvas, content.get('text_bleed', []), options['alignment'])
     schedule=[]
     def place(role,f,x,y,width,display=False,index=None):

@@ -5,7 +5,7 @@ Semantic errors are aggregated; normalization never rewrites supplied content.
 import copy,difflib,math,re
 from graphic_recipes import RECIPES
 
-ROLES=('hook','hero_stat','parallel_set','argument','cta','facts','source','meta')
+from poster_design import ROLES, content_roles
 ALIASES={'headline-figure':'hero_stat','statement':'hook','action':'cta','heading':'title','body':'text','suggested_fix':'plan_revision'}
 WEAKNESS_FIELDS=('location','observation','plan_revision')
 def string(**kw):return dict(type='string',**kw)
@@ -138,7 +138,6 @@ def validate(spec):
  if isinstance(c.get('title'),str) and not c['title'].strip():errors.append('content.title: supplied nonempty text required')
  # Source paths come from the same canonical leaf walker used by the planner.
  if not errors:
-  from poster_direction import content_roles
   paths={r['source']:r['text'] for r in content_roles(c)}
   for key in ('roles','tiers'):
    for path in a.get(key,{}):

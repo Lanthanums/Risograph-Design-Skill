@@ -55,7 +55,7 @@ def settings(spec):
 
 
 def make_plan(spec):
-    from poster_direction import ARCHETYPES,INKS,content_roles,select_archetype,digest,foreground,contrast
+    from poster_design import ARCHETYPES,INKS,content_roles,select_archetype,digest,foreground,contrast
     dialect,looseness=settings(spec);opts=spec['art_direction'];c=spec['content'];seed=spec.get('meta',{}).get('seed',1)
     if not isinstance(seed,int) or isinstance(seed,bool):raise ValueError('seed must be an integer')
     rng=random.Random(seed);surface_rng=random.Random(opts.get('surface_seed',seed)+7919)
