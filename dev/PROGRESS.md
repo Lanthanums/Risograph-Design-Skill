@@ -153,3 +153,18 @@ chart checks matched the baseline. Twenty-six portable tests passed.
   rectangle iterator was consumed twice. Passed the already measured region,
   added the iterator to tests and reran all 1,514 comparisons with no differences
   including 1,037 expected error cases and their partial outputs.
+
+## Cache identity and state ownership
+
+- Reproduced four failures before changing cache code. Full-run keys missed
+  the selected console binary and home-relative images, retained environment
+  values, malformed metrics broke optional reads and inconsistent render indices
+  could pass verification. Share path resolution, catalog stamps, atomic JSON
+  publication and streaming file hashing. Hash environment values before persistence.
+- Metric records now belong to the directory that loaded them. Changing workspace
+  flushes only to the original location. Invalid entries are misses. Verified
+  separate workspaces with synthetic and actual fitted text.
+- Review caught a PDF stem versus filename mismatch. Corrected the check, used
+  real identity generation in tests, verified all ten v5 cache records with
+  their original keys and exercised deck/poster hit, restore and DPI invalidation.
+  Normal keys change with code. Typography and native XML matched under UTF-8.

@@ -8,18 +8,22 @@ import shutil
 import uuid
 
 
-from artifact_io import sha
+from artifact_io import atomic_json, sha
+from font_catalog import catalog_stamp
 
 
-def write(path, value):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    stage = path.with_name('.' + path.name + '.' + uuid.uuid4().hex)
-    try:
-        stage.write_text(json.dumps(value, sort_keys=True), encoding='utf-8')
-        os.replace(stage, path)
-    finally:
-        stage.unlink(missing_ok=True)
+def cache_key(identity):
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+
+
+def binary_stamps(paths):
+    stamps = {}
+    for name in paths:
+        if name and Path(name).is_file():
+            path = Path(name).resolve()
+            stat = path.stat()
+            stamps[str(path)] = [stat.st_size, stat.st_mtime_ns]
+    return stamps
 
 
 def identity(deck, options, font_rows=None):
@@ -33,20 +37,13 @@ def identity(deck, options, font_rows=None):
     parser.add_argument('--dpi', type=int, default=110)
     args = parser.parse_args(options)
     route = render.pick_route(args)
-    binaries = {}
-    for name in route[1:] if route else ():
-        if name and Path(name).is_file():
-            path = Path(name).resolve()
-            stat = path.stat()
-            binaries[str(path)] = [stat.st_size, stat.st_mtime_ns]
+    binaries = binary_stamps(route[1:] if route else ())
     from importlib.metadata import version, PackageNotFoundError
     try:
         raster = version('PyMuPDF')
     except PackageNotFoundError:
         raster = None
     rows = presentation_fonts(deck) if font_rows is None else font_rows
-    from font_catalog import font_paths
-    catalog = {str(p): [p.stat().st_size, p.stat().st_mtime_ns] for p in font_paths()}
     return dict(schema=1, pptx_sha256=sha(deck),
                 pdf_name=Path(deck).stem if args.keep_pdf else None,
                 options=vars(args), route=route, binaries=binaries,
@@ -54,7 +51,7 @@ def identity(deck, options, font_rows=None):
                 raster_version=raster,
                 code={name: sha(Path(__file__).with_name(name)) for name in
                       ('render.py', 'render_cache.py', 'run_manifest.py', 'state_paths.py')},
-                font_catalog=catalog,
+                font_catalog=catalog_stamp(),
                 fonts={f"{row['family']}:{row['bold']}": row.get('sha256') for row in rows})
 
 
@@ -63,6 +60,9 @@ def verified(folder, key):
     folder = Path(folder)
     try:
         record = json.loads((folder / '.render-cache.json').read_text(encoding='utf-8'))
+        signature = record['identity']
+        if cache_key(signature) != key:
+            return None
         files = record['files']
         if record['key'] != key or not isinstance(files, dict) or 'render.json' not in files:
             return None
@@ -72,7 +72,17 @@ def verified(folder, key):
             if sha(folder / name) != digest:
                 return None
         metadata = json.loads((folder / 'render.json').read_text(encoding='utf-8'))
+        options = signature['options']
+        if metadata['source_sha256'] != signature['pptx_sha256'] or metadata['dpi'] != options['dpi']:
+            return None
         pages = metadata['pages']
+        if not isinstance(pages, list) or len(pages) != len(set(pages)):
+            return None
+        expected = {'render.json', *pages}
+        if options['keep_pdf']:
+            expected.add(signature['pdf_name'] + '.pdf')
+        if set(files) != expected:
+            return None
         if not pages or set(pages) != {n for n in files if n.startswith('page-') and n.endswith('.png')}:
             return None
         if any(metadata['png_hashes'].get(n) != files[n] for n in pages):
@@ -103,7 +113,7 @@ def render_cached(deck, preview, options, execute, mode='fast', font_rows=None):
     """Cache only renderer outputs; audit forces actual conversion and fresh QA."""
     from state_paths import state_path
     signature = identity(deck, options, font_rows)
-    key = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()
+    key = cache_key(signature)
     preview = Path(preview)
     directory = state_path('render-cache-v4') / key
     if mode != 'audit':
@@ -112,7 +122,7 @@ def render_cached(deck, preview, options, execute, mode='fast', font_rows=None):
         record = verified(directory, key)
         if record:
             copy_files(directory, preview, record['files'])
-            write(preview / '.render-cache.json', record)
+            atomic_json(preview / '.render-cache.json', record, sort_keys=True)
             return 'CACHE_HIT'
     execute()
     remember(deck, preview, options, signature=signature)
@@ -124,7 +134,7 @@ def remember(deck, preview, options, signature=None):
     from state_paths import state_path
     preview = Path(preview)
     signature = identity(deck, options) if signature is None else signature
-    key = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()
+    key = cache_key(signature)
     directory = state_path('render-cache-v4') / key
     metadata = json.loads((preview / 'render.json').read_text(encoding='utf-8'))
     if metadata['source_sha256'] != signature['pptx_sha256'] or metadata['dpi'] != signature['options']['dpi']:
@@ -135,11 +145,11 @@ def remember(deck, preview, options, signature=None):
     if any(Path(name).name != name for name in names):
         raise ValueError('Renderer output names must be local files')
     record = dict(key=key, identity=signature, files={name: sha(preview / name) for name in names})
-    write(preview / '.render-cache.json', record)
+    atomic_json(preview / '.render-cache.json', record, sort_keys=True)
     # Cache storage is optional; an unwritable cache must not invalidate a render.
     try:
         copy_files(preview, directory, record['files'])
-        write(directory / '.render-cache.json', record)
+        atomic_json(directory / '.render-cache.json', record, sort_keys=True)
     except OSError:
         pass
     return record

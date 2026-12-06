@@ -15,7 +15,11 @@ PICTURE_SUFFIXES = ('.png', '.jpg', '.jpeg', '.webp')
 
 
 def sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def digest(value):
@@ -26,11 +30,29 @@ def write_json(path, value):
     Path(path).write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def input_path(raw, base_dir=None, role='asset', directory=False):
+def atomic_json(path, payload, **options):
+    """Publish a complete private JSON document in the destination directory."""
+    path = Path(path)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    # CPython tempfile retries PermissionError on Windows directories. A UUID
+    # with exclusive creation gives one bounded attempt, including sandbox denial.
+    staging=path.parent / ('riso-'+uuid.uuid4().hex+'.json')
+    fd=os.open(staging,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    try:
+        with os.fdopen(fd,'w',encoding='utf-8') as fh:
+            json.dump(payload, fh, **options)
+        os.replace(staging,path)
+    finally:
+        if os.path.exists(staging):os.remove(staging)
+
+
+def resolve_input(raw, base_dir=None):
     path = Path(raw).expanduser()
-    if not path.is_absolute():
-        path = Path(base_dir or Path.cwd()) / path
-    path = path.resolve()
+    return (Path(base_dir or Path.cwd()) / path).resolve()
+
+
+def input_path(raw, base_dir=None, role='asset', directory=False):
+    path = resolve_input(raw, base_dir)
     if not (path.is_dir() if directory else path.is_file()):
         raise ValueError(f'Missing input {role}: {path}')
     return path

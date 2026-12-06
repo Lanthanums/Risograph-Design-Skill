@@ -24,3 +24,12 @@ def font_paths(directories=None):
         roots.append(path)
     return sorted({p for root in roots for p in root.rglob('*')
                    if p.suffix.lower() in FONT_SUFFIXES and p.is_file()})
+
+
+def catalog_stamp():
+    """Capture font installation changes before consulting either render cache."""
+    catalog = {}
+    for path in font_paths():
+        stat = path.stat()
+        catalog[str(path)] = [stat.st_size, stat.st_mtime_ns]
+    return catalog

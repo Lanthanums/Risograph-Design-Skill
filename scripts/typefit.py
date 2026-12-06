@@ -67,6 +67,18 @@ class Fit:
     pitch: float
     offset: float = 0
 
+    @classmethod
+    def from_record(cls, record):
+        lines = record["lines"]
+        if not lines or not isinstance(lines, (tuple, list)) or not all(isinstance(line, str) for line in lines):
+            raise ValueError("invalid fit lines")
+        fit = cls(**dict(record, lines=tuple(lines)))
+        if not isinstance(fit.text, str) or not isinstance(fit.font, str) or not isinstance(fit.bold, bool):
+            raise ValueError("invalid fit text or face")
+        if not all(math.isfinite(n) for n in (fit.size, fit.ls, fit.spc, fit.width, fit.height, fit.pitch, fit.offset)):
+            raise ValueError("non-finite fit")
+        return fit
+
     def to_dict(self):
         return asdict(self)
 
@@ -85,8 +97,10 @@ def fit(value, family, size, width, height, *, minimum=16, bold=False,
     cache_key=None
     if not callable(offset):
         cache_key=mc.key('fit',[value,family,size,width,height,minimum,bold,ls,spc,offset], *tm.resolve_face(family, bold))
-        saved=mc.get(cache_key)
-        if saved is not None:return Fit(**dict(saved,lines=tuple(saved['lines'])))
+        saved=mc.get(cache_key, decode=Fit.from_record)
+        if (saved is not None and saved.text == value and saved.font == family
+                and saved.bold == bold and minimum <= saved.size <= requested):
+            return saved
     reason = 'no candidate size'
     # Re-evaluate exact font metrics at every candidate, rather than assume
     # proportional rounding. A bounded half-point search includes the floor.

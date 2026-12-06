@@ -6,7 +6,7 @@ import tempfile
 import hashlib
 import json
 import warnings
-import uuid
+from artifact_io import atomic_json
 from pathlib import Path
 
 
@@ -60,31 +60,17 @@ def read_json(name,default=None):
     except (OSError,ValueError):return default if default is not None else {}
 
 
-def _atomic_write(path,payload):
-    path.parent.mkdir(parents=True,exist_ok=True)
-    # CPython tempfile retries PermissionError on Windows directories. A UUID
-    # with exclusive creation gives one bounded attempt, including sandbox denial.
-    staging=path.parent / ('riso-'+uuid.uuid4().hex+'.json')
-    fd=os.open(staging,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-    try:
-        with os.fdopen(fd,'w',encoding='utf-8') as fh:
-            json.dump(payload,fh,ensure_ascii=False,indent=2)
-        os.replace(staging,path)
-    finally:
-        if os.path.exists(staging):os.remove(staging)
-
-
 def write_json(name,payload):
     path=state_path(name)
     try:
-        _atomic_write(path,payload)
+        atomic_json(path, payload, ensure_ascii=False, indent=2)
         return path
     except OSError as exc:
         if os.environ.get('RISO_DESIGN_STATE_DIR'):
             raise ValueError(f'Explicit RISO_DESIGN_STATE_DIR is not writable: {path.parent}: {exc}') from exc
         fallback=fallback_dir()/name
         warnings.warn(f'Default state write failed at {path.parent}; using external fallback {fallback.parent}: {exc}',RuntimeWarning)
-        try:_atomic_write(fallback,payload)
+        try:atomic_json(fallback, payload, ensure_ascii=False, indent=2)
         except OSError as fallback_exc:
             raise ValueError(f'State write failed at {path.parent} and fallback {fallback.parent}: {fallback_exc}') from fallback_exc
         return fallback
