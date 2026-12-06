@@ -105,3 +105,16 @@ the fixes and found malformed-source and asset edge cases. All eight malformed
 input probes now exit 1 and write FAILED. Twenty tests passed. The legacy deck and
 repair poster rendered, then restored in new directories with INPUT_HIT. All four
 artifact maps rehashed cleanly. The repair PNG matched the v5.0 baseline.
+
+## Evidence and chart validation
+
+source_evidence owns number parsing, offsets, evidence statistics, form selection
+and validation. chart_checks owns native saved label and zero-origin checks.
+Removed the duplicate scale table and all deck_scale imports. The existing route
+modules retain typed poster scalars, deck leading decimals, declared relations,
+quoted units and visible poster-unit checks. Corrected route cache ownership.
+
+Independent review found two accidental reads of deck-only data on the poster path.
+Both now have regressions. The two profile CLIs and 136 comparisons covering
+profiles, annotations, valid and altered plans, compiled output and saved native
+chart checks matched the baseline. Twenty-six portable tests passed.

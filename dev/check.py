@@ -73,7 +73,7 @@ def cycles(edges):
 # Shared validators dispatch by artifact. The old plan CLI can compile deck input.
 DISPATCH = {
     "layout_check": {"poster_review", "poster_layouts", "compose"},
-    "qa": {"poster_review", "deck_chart_qa", "deck_qa"},
+    "qa": {"chart_qa", "poster_review", "deck_chart_qa", "deck_qa"},
     "content_plan": {"deck_content_plan"},
 }
 

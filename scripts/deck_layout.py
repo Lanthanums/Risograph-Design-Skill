@@ -12,7 +12,7 @@ from glyphs import glyph,circle
 from deck_content_plan import choose_form, digest, inventory, text, words
 from deck_marks import title_rule
 from deck_evidence_forms import FORMS
-from deck_scale import scale
+from evidence_scale import scale
 
 INKS = {
     'cobalt-vermilion': {'main':['25488A','CA553D'],'accent':'F2BD4C','paper':'F5EEDD','body':'20252D'},

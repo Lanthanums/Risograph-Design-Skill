@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from source_evidence import choose_form
 
 TYPES = ('statistic','claim','process_step','comparison','part_whole','timeline',
          'definition','quote','example','cta','logistics','source')
@@ -90,20 +91,6 @@ def scaffold(spec,target='deck',copy_mode='verbatim'):
                 ledger=[dict(atom=a['id'],status='kept',into=[m['id']],reason='Lossless migration')
                         for a,m in zip(atoms,modules)])
 
-def choose_form(module,prof):
-    ids=set(module.get('atoms',[]));rs=[r for r in prof['atoms'] if r['atom'] in ids];qs=[q for r in rs for q in r['quantities']]
-    kinds={t['kind'] for r in rs for t in r['evidence']}
-    if 'time_series' in kinds:return 'line-chart'
-    if 'time_sequence' in kinds and not qs:return 'timeline'
-    if len(qs)>=2 and len({q['unit'] for q in qs})==1:return 'bar-vertical' if len(qs)>=4 else 'bar-compare'
-    if qs:return 'stat-tile'
-    if 'quote' in kinds:return 'pull-quote'
-    if 'contrast' in kinds:return 'contrast-pair'
-    if 'definition' in kinds:return 'definition-card'
-    if 'sequence' in kinds:return 'takeaway-list'
-    return 'key-statement' if module.get('level')==1 else 'summary-box'
-
-
 def _validate_evidence(module, plan, profile):
     from deck_source_profile import validate_module
 
@@ -151,7 +138,7 @@ def _lint_content(plan):
         if key not in plan:errors.append('missing '+key)
     if errors:return dict(ok=False,errors=errors,warnings=warnings)
     evidence=evidence_for(plan)
-    from deck_scale import scale
+    from evidence_scale import scale
     policy=scale(evidence['level'])
     modern='evidence' in plan
     if not modern:warnings.append('deprecated_v37: missing evidence computed automatically; legacy provenance is not certified')
@@ -256,7 +243,7 @@ def evidence_for(plan):
     raw=plan.get('evidence',{});level=raw.get('level',prof['data_density'])
     # Keep lint aggregated for malformed levels; policy is computed safely.
     try:
-        from deck_scale import scale
+        from evidence_scale import scale
         scale(level)
     except (ValueError,TypeError):level=prof['data_density']
     return dict(profile=prof,level=level,override_reason=raw.get('override_reason',''))
